@@ -87,7 +87,7 @@
               </div>
             </fieldset>
             <fieldset class="option-group">
-              <legend>Difficulty</legend>
+              <legend>Pace preset</legend>
               <div class="segmented" id="difficultyControl">
                 <button type="button" class="seg-btn" data-difficulty="chill" aria-pressed="false">Chill</button>
                 <button type="button" class="seg-btn active" data-difficulty="normal" aria-pressed="true">Normal</button>
@@ -95,7 +95,28 @@
               </div>
             </fieldset>
           </div>
-          <p class="field-help" id="paceHelp">Normal: a steady step across the platforms. Three hits and the game is over.</p>
+
+          <div class="option-row">
+            <fieldset class="option-group">
+              <legend>Jump height (tiles)</legend>
+              <div class="segmented" id="jumpControl">
+                <button type="button" class="seg-btn" data-jump="1" aria-pressed="false" aria-label="Jump height: 1 tile">1</button>
+                <button type="button" class="seg-btn active" data-jump="2" aria-pressed="true" aria-label="Jump height: 2 tiles">2</button>
+                <button type="button" class="seg-btn" data-jump="3" aria-pressed="false" aria-label="Jump height: 3 tiles">3</button>
+                <button type="button" class="seg-btn" data-jump="4" aria-pressed="false" aria-label="Jump height: 4 tiles">4</button>
+              </div>
+            </fieldset>
+            <fieldset class="option-group">
+              <legend>Player speed</legend>
+              <div class="segmented" id="speedControl">
+                <button type="button" class="seg-btn" data-speed="slow" aria-pressed="false">Slow</button>
+                <button type="button" class="seg-btn active" data-speed="normal" aria-pressed="true">Normal</button>
+                <button type="button" class="seg-btn" data-speed="fast" aria-pressed="false">Fast</button>
+                <button type="button" class="seg-btn" data-speed="turbo" aria-pressed="false">Turbo</button>
+              </div>
+            </fieldset>
+          </div>
+          <p class="field-help" id="paceHelp">Player speed Normal: one tile every 4 frames. Jump height 2 tiles. Three hits and the game is over.</p>
         </div>
 
         <div class="panel level-panel">
@@ -106,7 +127,7 @@
             </div>
             <span class="tag">20 × 14 tiles</span>
           </div>
-          <p class="field-help">Paint solid blocks, jump-through platforms, bouncy pads, ice, crumbling blocks, conveyor belts, notes, hazards, an exit, a game complete block, a start tile and three kinds of enemy. <strong>Start</strong> is where the hero enters; reach the <strong>Exit</strong> to finish the level, or touch the <strong>Game complete</strong> block to end the game with a GAME COMPLETE screen. Ice slides you one extra tile when you let go, crumble blocks break underfoot, and belts carry you left or right while you stand still. Zoom in and use the scroll bars or Pan to work on a small area.</p>
+          <p class="field-help">Paint solid blocks, jump-through platforms, bouncy pads, ice, crumbling blocks, conveyor belts, notes, hazards, an exit, a game complete block, a start tile and six kinds of enemy: walkers and sprinters pace the floor, chasers and hunters home in on you, flyers and bouncers sweep the air. <strong>Start</strong> is where the hero enters; reach the <strong>Exit</strong> to finish the level, or touch the <strong>Game complete</strong> block to end the game with a GAME COMPLETE screen. Ice slides you one extra tile when you let go, crumble blocks break underfoot, and belts carry you left or right while you stand still. Zoom in and use the scroll bars or Pan to work on a small area.</p>
 
           <div class="level-tabs" id="levelTabs" role="tablist" aria-label="Choose a level"></div>
           <div class="zoom-row">
@@ -200,7 +221,7 @@
             </div>
             <button class="text-btn" id="resetArtBtn" type="button">Reset art</button>
           </div>
-          <p class="field-help">Choose a hero frame, enemy frame or world block, then paint its 8×8 pixels. Hero and enemy each have two animation frames; block tiles become the level map graphics. <strong>Erase all blocks</strong> clears every block tile and <strong>Fill all blocks</strong> fills them with the primary ink.</p>
+          <p class="field-help">Choose a hero frame, an enemy frame or a world block, then paint its 8×8 pixels. The hero, the shared enemy, bouncer, sprinter and hunter each have two animation frames; block tiles become the level map graphics. <strong>Erase all blocks</strong> clears every block tile and <strong>Fill all blocks</strong> fills them with the primary ink.</p>
 
           <label class="field-label" for="artAsset">Editing</label>
           <select id="artAsset" class="art-select" aria-describedby="artHelp"></select>

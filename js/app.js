@@ -35,6 +35,12 @@
     { key: 'hero1', label: 'Hero frame B' },
     { key: 'enemy0', label: 'Enemy frame A' },
     { key: 'enemy1', label: 'Enemy frame B' },
+    { key: 'bouncer0', label: 'Bouncer frame A' },
+    { key: 'bouncer1', label: 'Bouncer frame B' },
+    { key: 'sprinter0', label: 'Sprinter frame A' },
+    { key: 'sprinter1', label: 'Sprinter frame B' },
+    { key: 'hunter0', label: 'Hunter frame A' },
+    { key: 'hunter1', label: 'Hunter frame B' },
     { key: 'solid', label: 'Solid block', block: true },
     { key: 'platform', label: 'Platform block', block: true },
     { key: 'bouncy', label: 'Bouncy block', block: true },
@@ -91,6 +97,8 @@
       title: 'BEAT CATCHER',
       theme: 'midnight',
       difficulty: 'normal',
+      playerSpeed: GBM.Model.DEFAULT_SPEED,
+      jumpHeight: GBM.Model.DEFAULT_JUMP_HEIGHT,
       steps: GBM.Model.DEFAULT_TUNE.slice(),
       bpm: 112,
       brush: 8,
@@ -142,6 +150,8 @@
 
     syncThemeButtons();
     syncDifficultyButtons();
+    syncSpeedButtons();
+    syncJumpButtons();
     refreshModel();
     buildLevelEditor();
     syncAudioUi();
@@ -170,6 +180,8 @@
     dom.titleCount = $('titleCount');
     dom.themeControl = $('themeControl');
     dom.difficultyControl = $('difficultyControl');
+    dom.speedControl = $('speedControl');
+    dom.jumpControl = $('jumpControl');
     dom.paceHelp = $('paceHelp');
     dom.notePalette = $('notePalette');
     dom.tuneGrid = $('tuneGrid');
@@ -259,6 +271,8 @@
       title: state.title,
       theme: state.theme,
       difficulty: state.difficulty,
+      playerSpeed: state.playerSpeed,
+      jumpHeight: state.jumpHeight,
       steps: state.steps,
       bpm: state.bpm,
       bassNotes: state.bassNotes,
@@ -273,7 +287,9 @@
     document.body.dataset.theme = model.themeKey;
     dom.romFileName.textContent = model.fileName;
     dom.titleCount.textContent = GBM.font.sanitizeTitle(state.title, TITLE_MAX).length + '/' + TITLE_MAX;
-    dom.paceHelp.textContent = model.difficulty.blurb;
+    dom.paceHelp.textContent = 'Player speed ' + model.speed.label + ': one tile every ' + model.moveDelay +
+      ' frames. Jump height ' + model.jumpHeight + (model.jumpHeight === 1 ? ' tile' : ' tiles') +
+      '. Three hits and the game is over.';
     dom.tempoValue.textContent = state.bpm + ' BPM';
     tileCanvasCache = Object.create(null);
     bgDirty = true;
@@ -305,7 +321,20 @@
         var key = btn.dataset.difficulty;
         if (!GBM.Model.DIFFICULTY[key]) return;
         state.difficulty = key;
-        syncDifficultyButtons();
+        setPlayerSpeed(GBM.Model.DIFFICULTY[key].speed);
+      });
+    });
+
+    Array.prototype.forEach.call(dom.speedControl.querySelectorAll('[data-speed]'), function (btn) {
+      btn.addEventListener('click', function () {
+        setPlayerSpeed(btn.dataset.speed);
+      });
+    });
+
+    Array.prototype.forEach.call(dom.jumpControl.querySelectorAll('[data-jump]'), function (btn) {
+      btn.addEventListener('click', function () {
+        state.jumpHeight = GBM.Model.clampInt(btn.dataset.jump, GBM.Model.JUMP_MIN, GBM.Model.JUMP_MAX, GBM.Model.DEFAULT_JUMP_HEIGHT);
+        syncJumpButtons();
         refreshModel();
       });
     });
@@ -458,6 +487,34 @@
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
+  }
+
+  function syncSpeedButtons() {
+    Array.prototype.forEach.call(dom.speedControl.querySelectorAll('[data-speed]'), function (btn) {
+      var active = btn.dataset.speed === state.playerSpeed;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  function syncJumpButtons() {
+    Array.prototype.forEach.call(dom.jumpControl.querySelectorAll('[data-jump]'), function (btn) {
+      var active = Number(btn.dataset.jump) === state.jumpHeight;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  function setPlayerSpeed(key) {
+    if (!GBM.Model.SPEEDS[key]) return;
+    state.playerSpeed = key;
+    // Keep the pace preset in step with the chosen speed.
+    if (key === 'slow') state.difficulty = 'chill';
+    else if (key === 'normal') state.difficulty = 'normal';
+    else state.difficulty = 'rush';
+    syncSpeedButtons();
+    syncDifficultyButtons();
+    refreshModel();
   }
 
   function buildNotePalette() {
@@ -761,7 +818,7 @@
     dom.levelPalette.textContent = '';
     levelBrushButtons = [];
     var brushes = GBM.Model.LEVEL_BRUSHES;
-    var chips = ['·', '■', '▬', '▲', '★', '!', '→', 'P', 'W', 'F', 'C', '◇', '✕', '»', '«', '✓'];
+    var chips = ['·', '■', '▬', '▲', '★', '!', '→', 'P', 'W', 'F', 'C', '◇', '✕', '»', '«', '✓', 'B', 'S', 'H'];
     for (var b = 0; b < brushes.length; b++) {
       var brush = brushes[b];
       var btn = document.createElement('button');
@@ -921,11 +978,12 @@
     for (var y = 0; y < GBM.Model.LEVEL_HEIGHT; y++) {
       for (var x = 0; x < GBM.Model.LEVEL_WIDTH; x++) {
         var code = level[y][x] | 0;
+        var enemyBrush = GBM.Model.enemyBrushForCode(code);
         if (code === 4) notes++;
         else if (code === 5) hazards++;
         else if (code === 6) exits++;
         else if (code === 7) starts++;
-        else if (code >= 8 && code <= 10) enemies++;
+        else if (enemyBrush) enemies++;
 
         if (code === 1) drawLevelTile(ctx, 60, x, y);
         else if (code === 2) drawLevelTile(ctx, 61, x, y);
@@ -935,9 +993,9 @@
         else if (code === 6) drawLevelTile(ctx, 65, x, y);
         else if (code >= 11 && code <= 15) drawLevelTile(ctx, code + 55, x, y);
         else if (code === 7) drawStartCell(ctx, x * 16, y * 16);
-        else if (code === 8) drawEnemyCell(ctx, x * 16, y * 16, 'W');
-        else if (code === 9) drawEnemyCell(ctx, x * 16, y * 16, 'F');
-        else if (code === 10) drawEnemyCell(ctx, x * 16, y * 16, 'C');
+        else if (enemyBrush) {
+          drawEnemyCell(ctx, x * 16, y * 16, enemyBrush.letter, model.art[enemyBrush.frames[0]]);
+        }
       }
     }
 
@@ -977,8 +1035,8 @@
     ctx.drawImage(tile, 0, 0, 8, 8, col * 16, row * 16, 16, 16);
   }
 
-  function drawEnemyCell(ctx, x, y, letter) {
-    var grid = model.art.enemy0;
+  function drawEnemyCell(ctx, x, y, letter, artGrid) {
+    var grid = artGrid || model.art.enemy0;
     var shades = model.theme.spriteShades;
     ctx.fillStyle = 'rgba(255, 184, 77, 0.1)';
     ctx.fillRect(x, y, 16, 16);
@@ -1223,6 +1281,7 @@
     lines.push('Title: ' + model.title);
     lines.push('Screen style: ' + model.theme.label);
     lines.push('Pace: ' + model.difficulty.label);
+    lines.push('Player: speed ' + model.speed.label + ' (' + model.moveDelay + ' frames a step) · jump height ' + model.jumpHeight + (model.jumpHeight === 1 ? ' tile' : ' tiles'));
     lines.push('Tune: 16 steps at ' + state.bpm + ' BPM');
     lines.push('Bass: ' + model.bassNotes.map(function (index) {
       return GBM.Model.BASS_NOTE_NAMES[index] || '?';
@@ -1398,9 +1457,10 @@
     for (var y = 0; y < GBM.Model.LEVEL_HEIGHT; y++) {
       for (var x = 0; x < GBM.Model.LEVEL_WIDTH; x++) {
         var code = game.map[y][x] | 0;
-        if (code >= 8 && code <= 10) {
+        var enemyType = GBM.Model.enemyTypeForCode(code);
+        if (enemyType) {
           game.enemies.push({
-            type: code - 7,
+            type: enemyType,
             x: x,
             y: y,
             dir: 1,
@@ -1527,6 +1587,33 @@
         var fy = enemy.y + (enemy.dir ? 1 : -1);
         if (fy < 0 || fy >= GBM.Model.LEVEL_HEIGHT) enemy.dir = enemy.dir ? 0 : 1;
         else enemy.y = fy;
+      } else if (enemy.type === 4) { // bouncer: bounces around diagonally (bit 0 = right, bit 1 = down)
+        var bx = enemy.x + (enemy.dir & 1 ? 1 : -1);
+        if (bx < 0 || bx >= GBM.Model.LEVEL_WIDTH) enemy.dir ^= 1;
+        else enemy.x = bx;
+        var by = enemy.y + (enemy.dir & 2 ? 1 : -1);
+        if (by < 0 || by >= GBM.Model.LEVEL_HEIGHT) enemy.dir ^= 2;
+        else enemy.y = by;
+      } else if (enemy.type === 5) { // sprinter: two tiles a step, bouncing at the edges
+        if (enemy.dir) {
+          enemy.x = Math.min(GBM.Model.LEVEL_WIDTH - 1, enemy.x + 2);
+          if (enemy.x >= GBM.Model.LEVEL_WIDTH - 1) enemy.dir = 0;
+        } else {
+          enemy.x = Math.max(0, enemy.x - 2);
+          if (enemy.x <= 0) enemy.dir = 1;
+        }
+      } else if (enemy.type === 6) { // hunter: follows the hero up and down
+        if (game.heroY > enemy.y) {
+          if (enemy.y < GBM.Model.LEVEL_HEIGHT - 1) {
+            enemy.y++;
+            enemy.dir = 1;
+          }
+        } else if (game.heroY < enemy.y) {
+          if (enemy.y > 0) {
+            enemy.y--;
+            enemy.dir = 0;
+          }
+        }
       } else { // chaser: follows the hero horizontally
         var dir = 0;
         if (game.heroX > enemy.x) dir = 1;
@@ -1562,7 +1649,7 @@
     var grounded = isSupportTile(mapCodeAt(game.heroX, game.heroY + 1));
     var jumpNow = (keys.jump && !game.prevJump) || (keys.up && !game.prevUp) || game.jumpQueued;
     if (jumpNow && grounded) {
-      game.jumpLeft = 2;
+      game.jumpLeft = model.jumpHeight;
       game.vertDelay = 0;
       game.slideDir = 0;
     }
@@ -1640,7 +1727,7 @@
           if (touchHeroTile()) return;
         }
       } else if (below === 3) {
-        game.jumpLeft = 2; // bouncy block launches the hero
+        game.jumpLeft = model.jumpHeight; // bouncy block launches the hero
         game.vertDelay = 0;
       }
     }
@@ -1814,14 +1901,19 @@
     ctx.drawImage(bgCanvas, 0, 0);
 
     if (game.mode === 'playing') {
-      var enemyGrid = game.animFrame ? model.art.enemy1 : model.art.enemy0;
       for (var i = 0; i < game.enemies.length; i++) {
         var enemy = game.enemies[i];
-        drawSprite(enemyGrid, enemy.x * 8, model.layout.playfieldY + enemy.y * 8);
+        drawSprite(enemyArtGrid(enemy.type, game.animFrame), enemy.x * 8, model.layout.playfieldY + enemy.y * 8);
       }
       var heroGrid = game.animFrame ? model.art.hero1 : model.art.hero0;
       drawSprite(heroGrid, game.heroX * 8, model.layout.playfieldY + game.heroY * 8);
     }
+  }
+
+  function enemyArtGrid(type, frame) {
+    var brush = GBM.Model.enemyBrushForType(type);
+    var frames = brush ? brush.frames : ['enemy0', 'enemy1'];
+    return model.art[frames[frame ? 1 : 0]] || model.art.enemy0;
   }
 
   function updateOverlay() {

@@ -24,9 +24,9 @@
     row2_win: 0x6948,
     world_tiles: 0x6960,
     actor_tiles: 0x6A20,
-    level_maps: 0x6A80,
-    level_starts: 0x7140,
-    level_enemies: 0x7150
+    level_maps: 0x6B00,
+    level_starts: 0x71C0,
+    level_enemies: 0x71D0
   };
 
   var LEVEL_MAP_STRIDE = 0x120;
@@ -126,7 +126,9 @@
     if (model.levelStarts.length !== 12) throw new Error('Each level needs a start position');
     if (model.levelEnemies.length !== 144) throw new Error('The enemy tables must hold 6 levels of 8 slots');
     if (model.worldTiles.length !== GBM.Model.WORLD_TILE_COUNT * 16) throw new Error('The world tile set must hold eleven tiles');
-    if (model.actorTiles.length !== 64) throw new Error('The actor tile set must hold four frames');
+    if (model.actorTiles.length !== GBM.Model.ACTOR_TILE_COUNT * 16) {
+      throw new Error('The actor tile set must hold ' + GBM.Model.ACTOR_TILE_COUNT + ' frames');
+    }
     if (model.fontTiles.length !== 59 * 16) throw new Error('The font tile table is incomplete');
     if (model.playerTileBytes.length !== 16 || model.noteTileBytes.length !== 16) {
       throw new Error('Sprite tiles must be 16 bytes each');
@@ -171,13 +173,13 @@
     log.push('Theme: ' + model.theme.label + ' | BGP 0x' + hex2(model.theme.bgp) + ' | OBP 0x' + hex2(model.theme.obp));
     log.push('Entry point: 0x0100 -> 0x0150');
     log.push('Program: ' + codeLength + ' bytes at 0x0150-0x' + hex4(0x150 + codeLength - 1));
-    log.push('Data: 0x6000-0x71DF (font, sprites, levels, tune, bass, rows, BG map)');
+    log.push('Data: 0x6000-0x725F (font, sprites, levels, tune, bass, rows, BG map)');
     log.push('Levels: ' + levelSummary);
     log.push('Tune: 16 steps | ' + model.bpm + ' BPM | ' + stepFrames + ' frames/step');
     log.push('Bass: ' + bassNames + ' | ' + bassArmed + ' trigger steps');
-    log.push('Pace: ' + model.difficulty.label + ' | ' + model.difficulty.moveDelay + ' frames/step');
+    log.push('Pace: ' + model.difficulty.label + ' | speed ' + model.speed.label + ' (' + model.moveDelay + ' frames/step) | jump height ' + model.jumpHeight + ' tiles');
     log.push('Sound: NR52 power, NR50/NR51 mix, pulse 1 melody, pulse 2 bass, noise ch4 SFX');
-    log.push('Sprites: world tiles 60-70, hero frames 71-72, enemy frames 73-74, OAM shadow at 0xC100');
+    log.push('Sprites: world tiles 60-70, hero frames 71-72, enemy frames 73-80, OAM shadow at 0xC100');
     log.push('Header checksum: 0x' + hex2(rom[0x14D]));
     log.push('Global checksum: 0x' + hex4(rom[0x14E] * 256 + rom[0x14F]));
     log.push('All checks passed. ROM READY.');
@@ -196,7 +198,7 @@
   function emitProgram(code, model) {
     var R = GBM.CodeBuilder.REG;
     var stepFrames = Math.max(5, Math.min(12, Math.round(896 / model.bpm)));
-    var moveDelay = model.difficulty.moveDelay;
+    var moveDelay = model.moveDelay;
 
     function ldA(value) { code.ld_r_n(R.A, value); }
     function sta(addr) { code.ld_nn_a(addr); }
@@ -243,7 +245,7 @@
     copyBlock('font_tiles', 0x8010, 59 * 16);
     copyBlock('bg_map', 0x9800, 1024);
     copyBlock('world_tiles', 0x83C0, GBM.Model.WORLD_TILE_COUNT * 16);
-    copyBlock('actor_tiles', 0x8470, 64);
+    copyBlock('actor_tiles', 0x8470, GBM.Model.ACTOR_TILE_COUNT * 16);
     copyBlock('dma_routine', 0xFF80, 8);
 
     // Clear shadow OAM and OAM itself while the LCD is off.
@@ -441,7 +443,7 @@
     code.jp('JumpEdgeHandled', 'nz');
     code.call('IsSupportBelow');
     code.jp('JumpEdgeHandled', 'nc');
-    ldA(2);
+    ldA(model.jumpHeight);
     sta(V.JUMP_LEFT);
     code.xor_r(R.A);
     sta(V.VERT_DELAY);
@@ -652,7 +654,7 @@
     code.call('GetMapTile');
     code.cp_n(3);
     code.jp('VertDone', 'nz');
-    ldA(2);
+    ldA(model.jumpHeight);
     sta(V.JUMP_LEFT);
     code.xor_r(R.A);
     sta(V.VERT_DELAY);
@@ -812,6 +814,10 @@
       var skip = 'EnemySkip' + es;
       var walker = 'EnemyWalker' + es;
       var flyer = 'EnemyFlyer' + es;
+      var chaser = 'EnemyChaser' + es;
+      var bouncer = 'EnemyBouncer' + es;
+      var sprinter = 'EnemySprinter' + es;
+      var hunter = 'EnemyHunter' + es;
       lda(eb); // type
       code.and_r(R.A);
       code.jp(skip, 'z');
@@ -827,8 +833,41 @@
       code.jp(walker, 'z');
       code.cp_n(2);
       code.jp(flyer, 'z');
+      code.cp_n(3);
+      code.jp(chaser, 'z');
+      code.cp_n(4);
+      code.jp(bouncer, 'z');
+      code.cp_n(5);
+      code.jp(sprinter, 'z');
+
+      // Hunter: move one tile up or down toward the hero.
+      code.label(hunter);
+      lda(V.PLAYER_Y);
+      code.ld_r_r(R.B, R.A);
+      lda(eb + 2);
+      code.cp_r(R.B);
+      code.jp(skip, 'z');
+      code.jp('EnemyHunterDown' + es, 'c');
+      code.cp_n(1);
+      code.jp(skip, 'c');
+      lda(eb + 2);
+      code.dec_a();
+      sta(eb + 2);
+      code.xor_r(R.A);
+      sta(eb + 3);
+      code.jp(skip);
+      code.label('EnemyHunterDown' + es);
+      lda(eb + 2);
+      code.cp_n(GBM.Model.LEVEL_HEIGHT - 1);
+      code.jp(skip, 'z');
+      code.inc_a();
+      sta(eb + 2);
+      ldA(1);
+      sta(eb + 3);
+      code.jp(skip);
 
       // Chaser: move one tile toward the hero.
+      code.label(chaser);
       lda(V.PLAYER_X);
       code.ld_r_r(R.B, R.A);
       lda(eb + 1);
@@ -850,6 +889,81 @@
       code.inc_a();
       sta(eb + 1);
       ldA(1);
+      sta(eb + 3);
+      code.jp(skip);
+
+      // Sprinter: two tiles a step, bouncing at the edges.
+      code.label(sprinter);
+      lda(eb + 3);
+      code.and_r(R.A);
+      code.jp('EnemySprinterLeft' + es, 'z');
+      lda(eb + 1);
+      code.add_a_n(2);
+      code.cp_n(GBM.Model.LEVEL_WIDTH);
+      code.jp('EnemySprinterRight' + es, 'nc');
+      sta(eb + 1);
+      code.jp(skip);
+      code.label('EnemySprinterRight' + es);
+      ldA(GBM.Model.LEVEL_WIDTH - 1);
+      sta(eb + 1);
+      code.xor_r(R.A);
+      sta(eb + 3);
+      code.jp(skip);
+      code.label('EnemySprinterLeft' + es);
+      lda(eb + 1);
+      code.sub_n(2);
+      code.jp('EnemySprinterLeftHit' + es, 'c');
+      sta(eb + 1);
+      code.jp(skip);
+      code.label('EnemySprinterLeftHit' + es);
+      code.xor_r(R.A);
+      sta(eb + 1);
+      ldA(1);
+      sta(eb + 3);
+      code.jp(skip);
+
+      // Bouncer: bounces around diagonally (dir bit 0 = right, bit 1 = down).
+      code.label(bouncer);
+      lda(eb + 3);
+      code.bit_a(0);
+      code.jp('EnemyBounceLeft' + es, 'z');
+      lda(eb + 1);
+      code.cp_n(GBM.Model.LEVEL_WIDTH - 1);
+      code.jp('EnemyBounceFlipX' + es, 'z');
+      code.inc_a();
+      sta(eb + 1);
+      code.jp('EnemyBounceY' + es);
+      code.label('EnemyBounceLeft' + es);
+      lda(eb + 1);
+      code.and_r(R.A);
+      code.jp('EnemyBounceFlipX' + es, 'z');
+      code.dec_a();
+      sta(eb + 1);
+      code.jp('EnemyBounceY' + es);
+      code.label('EnemyBounceFlipX' + es);
+      lda(eb + 3);
+      code.xor_n(1);
+      sta(eb + 3);
+      code.label('EnemyBounceY' + es);
+      lda(eb + 3);
+      code.bit_a(1);
+      code.jp('EnemyBounceUp' + es, 'z');
+      lda(eb + 2);
+      code.cp_n(GBM.Model.LEVEL_HEIGHT - 1);
+      code.jp('EnemyBounceFlipY' + es, 'z');
+      code.inc_a();
+      sta(eb + 2);
+      code.jp(skip);
+      code.label('EnemyBounceUp' + es);
+      lda(eb + 2);
+      code.and_r(R.A);
+      code.jp('EnemyBounceFlipY' + es, 'z');
+      code.dec_a();
+      sta(eb + 2);
+      code.jp(skip);
+      code.label('EnemyBounceFlipY' + es);
+      lda(eb + 3);
+      code.xor_n(2);
       sta(eb + 3);
       code.jp(skip);
 
@@ -1468,8 +1582,18 @@
       code.add_a_n(8);
       code.ld_de_a();
       code.inc_de();
+      lda(rb); // type: walker/flyer/chaser share frames 73-74; bouncer 75-76, sprinter 77-78, hunter 79-80
+      code.cp_n(4);
+      code.jp('EnemyTileBase' + rs, 'c');
+      code.sla_a();
+      code.add_a_n(67);
+      code.jp('EnemyTileFrame' + rs);
+      code.label('EnemyTileBase' + rs);
+      ldA(73);
+      code.label('EnemyTileFrame' + rs);
+      code.ld_r_r(R.B, R.A);
       lda(V.ANIM_FRAME);
-      code.add_a_n(73);
+      code.add_a_r(R.B);
       code.ld_de_a();
       code.inc_de();
       ldA(0x10); // OBP1

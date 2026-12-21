@@ -20,20 +20,47 @@
   // A bright 16-step C-major hook: C5 . E5 G5 . E5 D5 . C5 E5 . G5 A5 . G5 .
   var DEFAULT_TUNE = [8, 0, 10, 12, 0, 10, 9, 0, 8, 10, 0, 12, 13, 0, 12, 0];
 
-  var DIFFICULTY = {
-    chill: { key: 'chill', label: 'Chill', moveDelay: 6, blurb: 'Chill: slower footing across the platforms.' },
-    normal: { key: 'normal', label: 'Normal', moveDelay: 4, blurb: 'Normal: a steady step across the platforms.' },
-    rush: { key: 'rush', label: 'Rush', moveDelay: 3, blurb: 'Rush: quick footing across the platforms.' }
+  // Player speed presets: frames the hero waits between tile steps.
+  var SPEEDS = {
+    slow: { key: 'slow', label: 'Slow', moveDelay: 6, blurb: 'Slow: one tile every 6 frames.' },
+    normal: { key: 'normal', label: 'Normal', moveDelay: 4, blurb: 'Normal: one tile every 4 frames.' },
+    fast: { key: 'fast', label: 'Fast', moveDelay: 3, blurb: 'Fast: one tile every 3 frames.' },
+    turbo: { key: 'turbo', label: 'Turbo', moveDelay: 2, blurb: 'Turbo: one tile every 2 frames.' }
   };
+
+  // Pace presets snap the player speed to Slow, Normal or Fast.
+  var DIFFICULTY = {
+    chill: { key: 'chill', label: 'Chill', speed: 'slow', blurb: 'Chill: slower footing across the platforms.' },
+    normal: { key: 'normal', label: 'Normal', speed: 'normal', blurb: 'Normal: a steady step across the platforms.' },
+    rush: { key: 'rush', label: 'Rush', speed: 'fast', blurb: 'Rush: quick footing across the platforms.' }
+  };
+
+  var DEFAULT_SPEED = 'normal';
+  var JUMP_MIN = 1;
+  var JUMP_MAX = 4;
+  var DEFAULT_JUMP_HEIGHT = 2;
 
   var LEVEL_COUNT = 6;
   var LEVEL_WIDTH = 20;
   var LEVEL_HEIGHT = 14;
 
+  // Level enemy tiles: map code -> enemy type, art frames and palette letter.
+  // Walker, flyer and chaser share the default enemy frames; bouncer,
+  // sprinter and hunter each have their own two animation frames.
+  var ENEMY_BRUSHES = [
+    { code: 8, type: 1, label: 'Walker', letter: 'W', frames: ['enemy0', 'enemy1'] },
+    { code: 9, type: 2, label: 'Flyer', letter: 'F', frames: ['enemy0', 'enemy1'] },
+    { code: 10, type: 3, label: 'Chaser', letter: 'C', frames: ['enemy0', 'enemy1'] },
+    { code: 16, type: 4, label: 'Bouncer', letter: 'B', frames: ['bouncer0', 'bouncer1'] },
+    { code: 17, type: 5, label: 'Sprinter', letter: 'S', frames: ['sprinter0', 'sprinter1'] },
+    { code: 18, type: 6, label: 'Hunter', letter: 'H', frames: ['hunter0', 'hunter1'] }
+  ];
+
   // Codes painted in the level editor.
   // 0 empty, 1 solid, 2 platform, 3 bouncy, 4 note, 5 hazard,
   // 6 exit, 7 start, 8 walker, 9 flyer, 10 chaser,
-  // 11 ice, 12 crumble, 13 belt right, 14 belt left, 15 game complete.
+  // 11 ice, 12 crumble, 13 belt right, 14 belt left, 15 game complete,
+  // 16 bouncer, 17 sprinter, 18 hunter.
   var LEVEL_BRUSHES = [
     { code: 0, label: 'Empty' },
     { code: 1, label: 'Solid' },
@@ -42,22 +69,43 @@
     { code: 4, label: 'Note' },
     { code: 5, label: 'Hazard' },
     { code: 6, label: 'Exit' },
-    { code: 7, label: 'Start' },
-    { code: 8, label: 'Walker' },
-    { code: 9, label: 'Flyer' },
-    { code: 10, label: 'Chaser' },
+    { code: 7, label: 'Start' }
+  ];
+  for (var enemyIndex = 0; enemyIndex < ENEMY_BRUSHES.length; enemyIndex++) {
+    LEVEL_BRUSHES.push({ code: ENEMY_BRUSHES[enemyIndex].code, label: ENEMY_BRUSHES[enemyIndex].label });
+  }
+  LEVEL_BRUSHES.push(
     { code: 11, label: 'Ice' },
     { code: 12, label: 'Crumble' },
     { code: 13, label: 'Belt right' },
     { code: 14, label: 'Belt left' },
     { code: 15, label: 'Game complete' }
-  ];
+  );
 
-  // Level codes -> Game Boy BG tile index (0 = empty).
-  var LEVEL_BG_TILES = [0, 60, 61, 62, 63, 64, 65, 0, 0, 0, 0, 66, 67, 68, 69, 70];
+  function enemyBrushForCode(code) {
+    for (var i = 0; i < ENEMY_BRUSHES.length; i++) {
+      if (ENEMY_BRUSHES[i].code === code) return ENEMY_BRUSHES[i];
+    }
+    return null;
+  }
+
+  function enemyBrushForType(type) {
+    for (var i = 0; i < ENEMY_BRUSHES.length; i++) {
+      if (ENEMY_BRUSHES[i].type === type) return ENEMY_BRUSHES[i];
+    }
+    return null;
+  }
+
+  function enemyTypeForCode(code) {
+    var brush = enemyBrushForCode(code);
+    return brush ? brush.type : 0;
+  }
+
+  // Level codes -> Game Boy BG tile index (0 = empty; enemies are sprites).
+  var LEVEL_BG_TILES = [0, 60, 61, 62, 63, 64, 65, 0, 0, 0, 0, 66, 67, 68, 69, 70, 0, 0, 0];
   var LEVEL_TILE_BASE = 60;
   var WORLD_TILE_COUNT = 11; // solid, platform, bouncy, note, hazard, exit, ice, crumble, belt right, belt left, game complete
-  var ACTOR_TILE_COUNT = 4; // hero A, hero B, enemy A, enemy B
+  var ACTOR_TILE_COUNT = 10; // hero A/B, shared enemy A/B, bouncer A/B, sprinter A/B, hunter A/B
 
   var THEMES = {
     midnight: {
@@ -157,6 +205,9 @@
     if (ch === '>') return 13;
     if (ch === '<') return 14;
     if (ch === 'G') return 15;
+    if (ch === 'B') return 16;
+    if (ch === 'S') return 17;
+    if (ch === 'H') return 18;
     return 0;
   }
 
@@ -208,6 +259,7 @@
     } else if (index === 1) {
       set(9, 12, 5); // hazard
       set(10, 4, 9); // flyer
+      set(4, 4, 16); // bouncer
       set(11, 13, 11); // ice on the ground
     } else if (index === 2) {
       set(9, 12, 5);
@@ -219,12 +271,14 @@
       set(12, 12, 5);
       set(15, 10, 8); // walker on a platform
       set(10, 4, 9);
+      set(4, 12, 17); // sprinter on the ground
       set(14, 11, 13); // belt right
     } else if (index === 4) {
       set(9, 9, 3); // bouncy platform
       set(7, 12, 5);
       set(14, 12, 10);
       set(10, 4, 9);
+      set(4, 6, 18); // hunter patrolling the air
       set(10, 9, 14); // belt left
     } else {
       set(6, 11, 3);
@@ -262,7 +316,7 @@
         }
         if (!isFinite(value)) value = 0;
         value = Math.round(value);
-        if (value < 0 || value > 15) value = 0;
+        if (value < 0 || value > LEVEL_BG_TILES.length - 1) value = 0;
         row.push(value | 0);
       }
       out.push(row);
@@ -321,6 +375,66 @@
         [0, 2, 3, 3, 3, 3, 2, 0],
         [1, 2, 2, 3, 3, 2, 2, 1],
         [0, 1, 2, 2, 2, 2, 1, 0],
+        [1, 0, 1, 1, 1, 1, 0, 1],
+        [0, 0, 0, 0, 0, 0, 0, 0]
+      ],
+      bouncer0: [
+        [0, 0, 1, 0, 0, 1, 0, 0],
+        [0, 1, 2, 1, 1, 2, 1, 0],
+        [1, 2, 3, 3, 3, 3, 2, 1],
+        [0, 1, 3, 2, 2, 3, 1, 0],
+        [0, 1, 3, 2, 2, 3, 1, 0],
+        [1, 2, 3, 3, 3, 3, 2, 1],
+        [0, 1, 2, 1, 1, 2, 1, 0],
+        [0, 0, 1, 0, 0, 1, 0, 0]
+      ],
+      bouncer1: [
+        [0, 1, 0, 0, 0, 0, 1, 0],
+        [1, 2, 1, 1, 1, 1, 2, 1],
+        [0, 1, 3, 3, 3, 3, 1, 0],
+        [1, 3, 3, 2, 2, 3, 3, 1],
+        [1, 3, 3, 2, 2, 3, 3, 1],
+        [0, 1, 3, 3, 3, 3, 1, 0],
+        [1, 2, 1, 1, 1, 1, 2, 1],
+        [0, 1, 0, 0, 0, 0, 1, 0]
+      ],
+      sprinter0: [
+        [0, 0, 0, 1, 1, 1, 0, 0],
+        [0, 0, 1, 2, 2, 2, 1, 0],
+        [0, 1, 2, 2, 3, 2, 2, 1],
+        [1, 2, 2, 2, 3, 2, 2, 1],
+        [1, 2, 2, 2, 3, 2, 2, 1],
+        [0, 1, 2, 2, 3, 2, 2, 1],
+        [0, 0, 1, 2, 2, 2, 1, 0],
+        [0, 0, 0, 1, 1, 1, 0, 0]
+      ],
+      sprinter1: [
+        [0, 0, 0, 1, 1, 1, 0, 0],
+        [0, 0, 1, 2, 2, 2, 1, 0],
+        [0, 1, 2, 2, 2, 2, 2, 1],
+        [1, 2, 3, 3, 3, 3, 2, 1],
+        [1, 2, 3, 3, 3, 3, 2, 1],
+        [0, 1, 2, 2, 2, 2, 2, 1],
+        [0, 0, 1, 2, 2, 2, 1, 0],
+        [0, 0, 0, 1, 1, 1, 0, 0]
+      ],
+      hunter0: [
+        [1, 0, 0, 0, 0, 0, 0, 1],
+        [1, 1, 0, 1, 1, 0, 1, 1],
+        [0, 1, 1, 2, 2, 1, 1, 0],
+        [0, 0, 1, 3, 3, 1, 0, 0],
+        [0, 1, 2, 3, 3, 2, 1, 0],
+        [0, 1, 2, 2, 2, 2, 1, 0],
+        [0, 0, 1, 1, 1, 1, 0, 0],
+        [0, 0, 0, 1, 1, 0, 0, 0]
+      ],
+      hunter1: [
+        [0, 0, 0, 1, 1, 0, 0, 0],
+        [0, 0, 1, 1, 1, 1, 0, 0],
+        [0, 1, 2, 2, 2, 2, 1, 0],
+        [0, 1, 2, 3, 3, 2, 1, 0],
+        [0, 0, 1, 3, 3, 1, 0, 0],
+        [1, 1, 1, 2, 2, 1, 1, 1],
         [1, 0, 1, 1, 1, 1, 0, 1],
         [0, 0, 0, 0, 0, 0, 0, 0]
       ],
@@ -431,7 +545,7 @@
   function makeArt(rawArt) {
     var def = defaultArt();
     var out = {};
-    var names = ['hero0', 'hero1', 'enemy0', 'enemy1', 'solid', 'platform', 'bouncy', 'note', 'hazard', 'exit', 'ice', 'crumble', 'beltR', 'beltL', 'complete'];
+    var names = ['hero0', 'hero1', 'enemy0', 'enemy1', 'bouncer0', 'bouncer1', 'sprinter0', 'sprinter1', 'hunter0', 'hunter1', 'solid', 'platform', 'bouncy', 'note', 'hazard', 'exit', 'ice', 'crumble', 'beltR', 'beltL', 'complete'];
     for (var i = 0; i < names.length; i++) {
       var name = names[i];
       out[name] = rawArt && rawArt[name] ? cloneGrid(rawArt[name]) : def[name];
@@ -464,7 +578,7 @@
 
   function makeActorTiles(art) {
     var font = GBM.font;
-    var names = ['hero0', 'hero1', 'enemy0', 'enemy1'];
+    var names = ['hero0', 'hero1', 'enemy0', 'enemy1', 'bouncer0', 'bouncer1', 'sprinter0', 'sprinter1', 'hunter0', 'hunter1'];
     var out = new Uint8Array(ACTOR_TILE_COUNT * 16);
     for (var i = 0; i < names.length; i++) {
       out.set(font.pixelGridToTileBytes(art[names[i]]), i * 16);
@@ -520,6 +634,10 @@
     var themeKey = raw.theme === 'classic' ? 'classic' : 'midnight';
     var difficultyKey = DIFFICULTY[raw.difficulty] ? raw.difficulty : 'normal';
     var difficulty = DIFFICULTY[difficultyKey];
+    var speedKey = SPEEDS[raw.playerSpeed] ? raw.playerSpeed : difficulty.speed;
+    if (!SPEEDS[speedKey]) speedKey = DEFAULT_SPEED;
+    var speed = SPEEDS[speedKey];
+    var jumpHeight = clampInt(raw.jumpHeight, JUMP_MIN, JUMP_MAX, DEFAULT_JUMP_HEIGHT);
     var theme = THEMES[themeKey];
 
     var bpm = clampInt(raw.bpm, 72, 180, 112);
@@ -570,9 +688,10 @@
       for (var ey = 0; ey < LEVEL_HEIGHT; ey++) {
         for (var ex = 0; ex < LEVEL_WIDTH; ex++) {
           var ecode = levels[lm][ey][ex];
-          if (ecode >= 8 && ecode <= 10 && slot < 8) {
+          var etype = enemyTypeForCode(ecode);
+          if (etype && slot < 8) {
             var ebase = lm * 24 + slot * 3;
-            levelEnemies[ebase] = ecode - 7; // 1 walker, 2 flyer, 3 chaser
+            levelEnemies[ebase] = etype; // 1 walker, 2 flyer, 3 chaser, 4 bouncer, 5 sprinter, 6 hunter
             levelEnemies[ebase + 1] = ex;
             levelEnemies[ebase + 2] = ey;
             slot++;
@@ -619,10 +738,13 @@
       theme: theme,
       difficultyKey: difficultyKey,
       difficulty: difficulty,
+      speedKey: speedKey,
+      speed: speed,
+      jumpHeight: jumpHeight,
       bpm: bpm,
       steps: steps,
       stepsArray: new Uint8Array(steps),
-      moveDelay: difficulty.moveDelay,
+      moveDelay: speed.moveDelay,
       melodyFreqs: MELODY_FREQS,
       bassFreqs: BASS_FREQS,
       bassNoteNames: BASS_NOTE_NAMES,
@@ -683,12 +805,21 @@
     DEFAULT_BASS_NOTES: DEFAULT_BASS_NOTES,
     DEFAULT_BASS_TRIGGERS: DEFAULT_BASS_TRIGGERS,
     DEFAULT_TUNE: DEFAULT_TUNE,
+    SPEEDS: SPEEDS,
+    DEFAULT_SPEED: DEFAULT_SPEED,
+    JUMP_MIN: JUMP_MIN,
+    JUMP_MAX: JUMP_MAX,
+    DEFAULT_JUMP_HEIGHT: DEFAULT_JUMP_HEIGHT,
     DIFFICULTY: DIFFICULTY,
     THEMES: THEMES,
     LEVEL_COUNT: LEVEL_COUNT,
     LEVEL_WIDTH: LEVEL_WIDTH,
     LEVEL_HEIGHT: LEVEL_HEIGHT,
     LEVEL_BRUSHES: LEVEL_BRUSHES,
+    ENEMY_BRUSHES: ENEMY_BRUSHES,
+    enemyBrushForCode: enemyBrushForCode,
+    enemyBrushForType: enemyBrushForType,
+    enemyTypeForCode: enemyTypeForCode,
     LEVEL_BG_TILES: LEVEL_BG_TILES,
     LEVEL_TILE_BASE: LEVEL_TILE_BASE,
     WORLD_TILE_COUNT: WORLD_TILE_COUNT,
