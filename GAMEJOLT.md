@@ -11,9 +11,11 @@ The game is live at <https://gamejolt.com/games/game-boy-game-maker/1133972> (Ea
 | Release | `0.1.0`, published with a Browser **HTML** build at 1000×750 |
 | Maturity | All Ages |
 | Artwork | thumbnail, header and both 1280×720 in-context screenshots uploaded |
+| Repository | public: <https://github.com/christopherstones57-tech/game-boy-game-maker> |
+| Website link | points at the public FreeMilk site, <https://game-boy-game-maker-mzwp.freemilk.app> |
 | Repository secrets | `GAMEJOLT_GAME_ID` and `GAMEJOLT_PACKAGE_ID` set; `GJPUSH_TOKEN` still to add |
 
-The published browser build was uploaded in the Game Jolt dashboard from the ZIP the workflow builds (the `gamejolt-browser-build` artifact). Adding `GJPUSH_TOKEN` as the third repository secret switches automatic uploads on for every future push to `main`.
+The published browser build was uploaded in the Game Jolt dashboard from the ZIP the workflow builds (the `gamejolt-browser-build` artifact). Adding `GJPUSH_TOKEN` as the third repository secret switches automatic uploads on for every future push to `main`. A GJPush token request was emailed to yariv@gamejolt.com from christopherstones57@gmail.com with the profile and game page links; paste the token into that secret when the reply arrives.
 
 ## What the workflow does
 
