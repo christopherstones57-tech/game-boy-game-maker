@@ -40,7 +40,8 @@
     { key: 'ice', label: 'Ice block' },
     { key: 'crumble', label: 'Crumble block' },
     { key: 'beltR', label: 'Belt right' },
-    { key: 'beltL', label: 'Belt left' }
+    { key: 'beltL', label: 'Belt left' },
+    { key: 'complete', label: 'Game complete' }
   ];
   var bgCanvas = null;
   var bgCtx = null;
@@ -50,10 +51,33 @@
   var lastTs = 0;
   var accumulator = 0;
   var lastDownloadUrl = null;
+  var LEVEL_ZOOMS = [1, 1.5, 2, 3, 4];
+  var levelZoomIndex = 0;
+  var levelPanMode = false;
 
   function $(id) { return document.getElementById(id); }
 
+  // The host preview injects a "Made with FreeMilk" badge after the app markup.
+  // Remove it from the DOM (and keep it out if it is appended later).
+  function removeHostBadge() {
+    var badges = document.querySelectorAll('freemilk-badge');
+    for (var i = 0; i < badges.length; i++) {
+      if (badges[i].parentNode) badges[i].parentNode.removeChild(badges[i]);
+    }
+  }
+
+  function watchHostBadge() {
+    removeHostBadge();
+    if (!global.MutationObserver || !document.body) return;
+    try {
+      var observer = new global.MutationObserver(removeHostBadge);
+      observer.observe(document.body, { childList: true });
+      global.addEventListener('load', removeHostBadge);
+    } catch (err) { /* badge removal is optional */ }
+  }
+
   function init() {
+    watchHostBadge();
     if (!GBM || !GBM.Model || !GBM.font || !GBM.CodeBuilder || !GBM.buildRom || !GBM.AudioPreview) {
       fatal('Builder modules did not load. Check the script files and reload.');
       return;
@@ -146,7 +170,13 @@
     dom.notePalette = $('notePalette');
     dom.tuneGrid = $('tuneGrid');
     dom.levelTabs = $('levelTabs');
+    dom.levelScroll = $('levelScroll');
     dom.levelCanvas = $('levelCanvas');
+    dom.zoomOutBtn = $('zoomOutBtn');
+    dom.zoomInBtn = $('zoomInBtn');
+    dom.zoomFitBtn = $('zoomFitBtn');
+    dom.zoomValue = $('zoomValue');
+    dom.panToggleBtn = $('panToggleBtn');
     dom.levelPalette = $('levelPalette');
     dom.levelStatus = $('levelStatus');
     dom.levelResetBtn = $('levelResetBtn');
@@ -336,6 +366,23 @@
     dom.exportBtn.addEventListener('click', exportRom);
     dom.topExportBtn.addEventListener('click', exportRom);
     dom.copyNotesBtn.addEventListener('click', copyTestNotes);
+
+    dom.zoomOutBtn.addEventListener('click', function () {
+      setLevelZoom(levelZoomIndex - 1);
+    });
+    dom.zoomInBtn.addEventListener('click', function () {
+      setLevelZoom(levelZoomIndex + 1);
+    });
+    dom.zoomFitBtn.addEventListener('click', function () {
+      setLevelZoom(0);
+    });
+    dom.panToggleBtn.addEventListener('click', function () {
+      setLevelPanMode(!levelPanMode);
+    });
+    global.addEventListener('resize', handleLevelResize);
+    global.addEventListener('orientationchange', function () {
+      setTimeout(handleLevelResize, 120);
+    });
 
     dom.soundToggleBtn.addEventListener('click', function () {
       if (!audioSupported) {
@@ -628,6 +675,82 @@
     return canvas;
   }
 
+  function levelZoom() {
+    return LEVEL_ZOOMS[levelZoomIndex] || 1;
+  }
+
+  function levelFitWidth() {
+    var wrap = dom.levelScroll && dom.levelScroll.parentElement ? dom.levelScroll.parentElement : null;
+    if (!wrap) return 300;
+    var cs = global.getComputedStyle ? global.getComputedStyle(wrap) : null;
+    var padL = cs ? (parseFloat(cs.paddingLeft) || 0) : 0;
+    var padR = cs ? (parseFloat(cs.paddingRight) || 0) : 0;
+    var width = wrap.clientWidth - padL - padR;
+    return Math.max(160, Math.round(width));
+  }
+
+  function applyLevelZoomSize() {
+    if (!dom.levelScroll || !dom.levelCanvas) return;
+    var fitW = levelFitWidth();
+    var fitH = Math.round(fitW * 224 / 320);
+    var zoom = levelZoom();
+    var zoomed = levelZoomIndex > 0;
+    if (!zoomed) levelPanMode = false;
+    dom.levelScroll.style.height = fitH + 'px';
+    dom.levelCanvas.style.width = Math.round(fitW * zoom) + 'px';
+    dom.levelCanvas.style.height = Math.round(fitH * zoom) + 'px';
+    dom.zoomValue.textContent = Math.round(zoom * 100) + '%';
+    dom.zoomOutBtn.disabled = levelZoomIndex <= 0;
+    dom.zoomInBtn.disabled = levelZoomIndex >= LEVEL_ZOOMS.length - 1;
+    dom.panToggleBtn.disabled = !zoomed;
+    dom.panToggleBtn.classList.toggle('active', levelPanMode);
+    dom.panToggleBtn.setAttribute('aria-pressed', levelPanMode ? 'true' : 'false');
+    dom.levelCanvas.classList.toggle('panning', levelPanMode);
+  }
+
+  function setLevelZoom(index) {
+    var next = Math.max(0, Math.min(LEVEL_ZOOMS.length - 1, index));
+    if (next === levelZoomIndex) return;
+    var scroller = dom.levelScroll;
+    var relX = 0.5;
+    var relY = 0.5;
+    if (scroller && scroller.scrollWidth > 0 && scroller.scrollHeight > 0) {
+      relX = (scroller.scrollLeft + scroller.clientWidth / 2) / scroller.scrollWidth;
+      relY = (scroller.scrollTop + scroller.clientHeight / 2) / scroller.scrollHeight;
+    }
+    levelZoomIndex = next;
+    applyLevelZoomSize();
+    if (!scroller) return;
+    if (next === 0) {
+      scroller.scrollLeft = 0;
+      scroller.scrollTop = 0;
+    } else {
+      scroller.scrollLeft = Math.max(0, Math.round(relX * scroller.scrollWidth - scroller.clientWidth / 2));
+      scroller.scrollTop = Math.max(0, Math.round(relY * scroller.scrollHeight - scroller.clientHeight / 2));
+    }
+  }
+
+  function setLevelPanMode(on) {
+    levelPanMode = !!on && levelZoomIndex > 0;
+    applyLevelZoomSize();
+  }
+
+  function handleLevelResize() {
+    if (!dom.levelScroll) return;
+    var scroller = dom.levelScroll;
+    var relX = 0.5;
+    var relY = 0.5;
+    if (scroller.scrollWidth > 0 && scroller.scrollHeight > 0) {
+      relX = (scroller.scrollLeft + scroller.clientWidth / 2) / scroller.scrollWidth;
+      relY = (scroller.scrollTop + scroller.clientHeight / 2) / scroller.scrollHeight;
+    }
+    applyLevelZoomSize();
+    if (levelZoomIndex > 0) {
+      scroller.scrollLeft = Math.max(0, Math.round(relX * scroller.scrollWidth - scroller.clientWidth / 2));
+      scroller.scrollTop = Math.max(0, Math.round(relY * scroller.scrollHeight - scroller.clientHeight / 2));
+    }
+  }
+
   function buildLevelEditor() {
     dom.levelTabs.textContent = '';
     levelTabButtons = [];
@@ -646,7 +769,7 @@
     dom.levelPalette.textContent = '';
     levelBrushButtons = [];
     var brushes = GBM.Model.LEVEL_BRUSHES;
-    var chips = ['·', '■', '▬', '▲', '★', '!', '→', 'P', 'W', 'F', 'C', '◇', '✕', '»', '«'];
+    var chips = ['·', '■', '▬', '▲', '★', '!', '→', 'P', 'W', 'F', 'C', '◇', '✕', '»', '«', '✓'];
     for (var b = 0; b < brushes.length; b++) {
       var brush = brushes[b];
       var btn = document.createElement('button');
@@ -666,20 +789,42 @@
     }
 
     var canvas = dom.levelCanvas;
+    var scroller = dom.levelScroll;
     var painting = false;
+    var pan = null;
     canvas.addEventListener('pointerdown', function (event) {
       if (event.button !== undefined && event.button !== 0) return;
       event.preventDefault();
+      if (levelPanMode && scroller) {
+        pan = {
+          id: event.pointerId,
+          x: event.clientX,
+          y: event.clientY,
+          left: scroller.scrollLeft,
+          top: scroller.scrollTop
+        };
+        try { canvas.setPointerCapture(event.pointerId); } catch (err) { /* optional */ }
+        return;
+      }
       painting = true;
       try { canvas.setPointerCapture(event.pointerId); } catch (err) { /* optional */ }
       paintLevelFromEvent(event);
     });
     canvas.addEventListener('pointermove', function (event) {
-      if (!painting) return;
+      if (pan && event.pointerId === pan.id) {
+        event.preventDefault();
+        scroller.scrollLeft = pan.left - (event.clientX - pan.x);
+        scroller.scrollTop = pan.top - (event.clientY - pan.y);
+        return;
+      }
+      if (!painting || levelPanMode) return;
       event.preventDefault();
       paintLevelFromEvent(event);
     });
-    function stopPainting() { painting = false; }
+    function stopPainting(event) {
+      if (pan && (!event || event.pointerId === pan.id)) pan = null;
+      painting = false;
+    }
     canvas.addEventListener('pointerup', stopPainting);
     canvas.addEventListener('pointercancel', stopPainting);
     canvas.addEventListener('lostpointercapture', stopPainting);
@@ -688,6 +833,7 @@
     renderLevelTabs();
     renderLevelPalette();
     renderLevelEditor();
+    applyLevelZoomSize();
   }
 
   function bindLevelTab(btn, index) {
@@ -795,7 +941,7 @@
         else if (code === 4) drawLevelTile(ctx, 63, x, y);
         else if (code === 5) drawLevelTile(ctx, 64, x, y);
         else if (code === 6) drawLevelTile(ctx, 65, x, y);
-        else if (code >= 11 && code <= 14) drawLevelTile(ctx, code + 55, x, y);
+        else if (code >= 11 && code <= 15) drawLevelTile(ctx, code + 55, x, y);
         else if (code === 7) drawStartCell(ctx, x * 16, y * 16);
         else if (code === 8) drawEnemyCell(ctx, x * 16, y * 16, 'W');
         else if (code === 9) drawEnemyCell(ctx, x * 16, y * 16, 'F');
@@ -1089,7 +1235,7 @@
     lines.push('2. The 16-step tune loops, with the bass line on your lit trigger steps.');
     lines.push('3. Move with left/right; press A or START to jump. Collect notes for score and a bright noise blip.');
     lines.push('4. Avoid hazards and enemies: each hit costs one of 3 lives and returns you to Start with a lower blip.');
-    lines.push('5. Reach the Exit to load the next level. Clear all six levels to win; press A or START to replay.');
+    lines.push('5. Reach the Exit to load the next level, or touch a Game complete block to end the game with GAME COMPLETE. Clear all six levels to win; press A or START to replay.');
     lines.push('');
     lines.push('ROM CHECK');
     lines.push('1. Export the .gb and load it in a Game Boy emulator or flash cart.');
@@ -1211,6 +1357,7 @@
   var CRUMBLE_CODE = 12;
   var BELT_RIGHT_CODE = 13;
   var BELT_LEFT_CODE = 14;
+  var COMPLETE_CODE = 15;
 
   function isSolidTile(code) {
     return code === 1 || code === 3 || // solid or bouncy block
@@ -1333,6 +1480,11 @@
     }
     if (code === 5) { // hazard
       hurtHero();
+      return true;
+    }
+    if (code === COMPLETE_CODE) { // game complete block
+      if (audioEnabled) audio.sfxCatch();
+      endGame(true);
       return true;
     }
     if (code === 6) { // exit
@@ -1548,11 +1700,15 @@
   }
 
   function drawWinRow1() {
-    var row = model.row1Win.slice();
+    return model.row1Win.slice();
+  }
+
+  function drawWinRow2() {
+    var row = model.row2Win.slice();
     var score = threeDigits(game.score);
-    row[17] = tileIndexForDigit(score.charAt(0));
-    row[18] = tileIndexForDigit(score.charAt(1));
-    row[19] = tileIndexForDigit(score.charAt(2));
+    row[7] = tileIndexForDigit(score.charAt(0));
+    row[8] = tileIndexForDigit(score.charAt(1));
+    row[9] = tileIndexForDigit(score.charAt(2));
     return row;
   }
 
@@ -1588,7 +1744,7 @@
       row2 = drawStatusPlayRow();
     } else if (game.mode === 'over') {
       row1 = game.win ? drawWinRow1() : drawOverRow1();
-      row2 = model.row2Over;
+      row2 = game.win ? drawWinRow2() : model.row2Over;
     } else {
       row1 = model.row1Title;
       row2 = model.statusTitle;
@@ -1676,7 +1832,7 @@
       dom.previewCaption.textContent = 'Left/right moves. A or START jumps. Collect notes, avoid hazards and enemies, and reach the exit.';
     } else if (game.mode === 'over') {
       dom.previewCaption.textContent = game.win
-        ? 'All clear! Press A or START to play again. Music is off until you restart.'
+        ? 'Game complete! Press A or START to play again. Music is off until you restart.'
         : 'Out of lives. Press A or START to replay. Music is off until you restart.';
     } else {
       dom.previewCaption.textContent = 'Press START / A to begin. Sound unlocks after that tap. Left/right moves, A jumps, and the goal is the exit.';

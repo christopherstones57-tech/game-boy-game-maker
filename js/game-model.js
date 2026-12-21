@@ -33,7 +33,7 @@
   // Codes painted in the level editor.
   // 0 empty, 1 solid, 2 platform, 3 bouncy, 4 note, 5 hazard,
   // 6 exit, 7 start, 8 walker, 9 flyer, 10 chaser,
-  // 11 ice, 12 crumble, 13 belt right, 14 belt left.
+  // 11 ice, 12 crumble, 13 belt right, 14 belt left, 15 game complete.
   var LEVEL_BRUSHES = [
     { code: 0, label: 'Empty' },
     { code: 1, label: 'Solid' },
@@ -49,13 +49,14 @@
     { code: 11, label: 'Ice' },
     { code: 12, label: 'Crumble' },
     { code: 13, label: 'Belt right' },
-    { code: 14, label: 'Belt left' }
+    { code: 14, label: 'Belt left' },
+    { code: 15, label: 'Game complete' }
   ];
 
   // Level codes -> Game Boy BG tile index (0 = empty).
-  var LEVEL_BG_TILES = [0, 60, 61, 62, 63, 64, 65, 0, 0, 0, 0, 66, 67, 68, 69];
+  var LEVEL_BG_TILES = [0, 60, 61, 62, 63, 64, 65, 0, 0, 0, 0, 66, 67, 68, 69, 70];
   var LEVEL_TILE_BASE = 60;
-  var WORLD_TILE_COUNT = 10; // solid, platform, bouncy, note, hazard, exit, ice, crumble, belt right, belt left
+  var WORLD_TILE_COUNT = 11; // solid, platform, bouncy, note, hazard, exit, ice, crumble, belt right, belt left, game complete
   var ACTOR_TILE_COUNT = 4; // hero A, hero B, enemy A, enemy B
 
   var THEMES = {
@@ -155,6 +156,7 @@
     if (ch === 'X') return 12;
     if (ch === '>') return 13;
     if (ch === '<') return 14;
+    if (ch === 'G') return 15;
     return 0;
   }
 
@@ -234,6 +236,7 @@
       set(10, 4, 9);
       set(5, 11, 12); // crumble platform
       set(8, 13, 11); // ice on the ground
+      set(15, 5, 15); // game complete block above the top platform
     }
     return level;
   }
@@ -259,7 +262,7 @@
         }
         if (!isFinite(value)) value = 0;
         value = Math.round(value);
-        if (value < 0 || value > 14) value = 0;
+        if (value < 0 || value > 15) value = 0;
         row.push(value | 0);
       }
       out.push(row);
@@ -411,6 +414,16 @@
         [1, 2, 2, 2, 3, 2, 2, 1],
         [1, 2, 2, 2, 2, 3, 2, 1],
         [1, 1, 1, 1, 1, 1, 1, 1]
+      ],
+      complete: [
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 1, 2, 1, 2, 1, 2, 1],
+        [1, 2, 1, 2, 1, 2, 1, 1],
+        [1, 1, 2, 1, 2, 1, 2, 1],
+        [1, 2, 1, 2, 1, 2, 1, 1],
+        [1, 1, 2, 1, 2, 1, 2, 1],
+        [1, 2, 1, 2, 1, 2, 1, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1]
       ]
     };
   }
@@ -418,7 +431,7 @@
   function makeArt(rawArt) {
     var def = defaultArt();
     var out = {};
-    var names = ['hero0', 'hero1', 'enemy0', 'enemy1', 'solid', 'platform', 'bouncy', 'note', 'hazard', 'exit', 'ice', 'crumble', 'beltR', 'beltL'];
+    var names = ['hero0', 'hero1', 'enemy0', 'enemy1', 'solid', 'platform', 'bouncy', 'note', 'hazard', 'exit', 'ice', 'crumble', 'beltR', 'beltL', 'complete'];
     for (var i = 0; i < names.length; i++) {
       var name = names[i];
       out[name] = rawArt && rawArt[name] ? cloneGrid(rawArt[name]) : def[name];
@@ -441,7 +454,7 @@
 
   function makeWorldTiles(art) {
     var font = GBM.font;
-    var names = ['solid', 'platform', 'bouncy', 'note', 'hazard', 'exit', 'ice', 'crumble', 'beltR', 'beltL'];
+    var names = ['solid', 'platform', 'bouncy', 'note', 'hazard', 'exit', 'ice', 'crumble', 'beltR', 'beltL', 'complete'];
     var out = new Uint8Array(WORLD_TILE_COUNT * 16);
     for (var i = 0; i < names.length; i++) {
       out.set(font.pixelGridToTileBytes(invertGrid(art[names[i]])), i * 16);
@@ -582,7 +595,8 @@
     var statusPlay = font.rowTiles('SCORE 000 LIVES 3', 'left', 20);
     var row1Title = font.rowTiles('REACH THE EXIT', 'center', 20);
     var row1Level = font.rowTiles('LEVEL 1', 'center', 20);
-    var row1Win = font.rowTiles('ALL CLEAR  SCORE 000', 'left', 20);
+    var row1Win = font.rowTiles('GAME COMPLETE', 'center', 20);
+    var row2Win = font.rowTiles('SCORE 000  PRESS A', 'center', 20);
     var row1Over = font.rowTiles('GAME OVER  SCORE 000', 'left', 20);
     var row2Over = font.rowTiles('PRESS A TO REPLAY', 'center', 20);
     var controlsRow = font.rowTiles('D-PAD MOVE  A: JUMP', 'center', 20);
@@ -638,6 +652,7 @@
       row1Title: row1Title,
       row1Level: row1Level,
       row1Win: row1Win,
+      row2Win: row2Win,
       row1Over: row1Over,
       row2Over: row2Over,
       controlsRow: controlsRow,

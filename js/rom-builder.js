@@ -21,11 +21,12 @@
     dma_routine: 0x6900,
     row1_level: 0x6920,
     row1_win: 0x6934,
+    row2_win: 0x6948,
     world_tiles: 0x6960,
-    actor_tiles: 0x6A00,
-    level_maps: 0x6A40,
-    level_starts: 0x7100,
-    level_enemies: 0x7110
+    actor_tiles: 0x6A20,
+    level_maps: 0x6A80,
+    level_starts: 0x7140,
+    level_enemies: 0x7150
   };
 
   var LEVEL_MAP_STRIDE = 0x120;
@@ -124,7 +125,7 @@
     if (!model.levels || model.levels.length !== 6) throw new Error('The ROM needs six level maps');
     if (model.levelStarts.length !== 12) throw new Error('Each level needs a start position');
     if (model.levelEnemies.length !== 144) throw new Error('The enemy tables must hold 6 levels of 8 slots');
-    if (model.worldTiles.length !== GBM.Model.WORLD_TILE_COUNT * 16) throw new Error('The world tile set must hold ten tiles');
+    if (model.worldTiles.length !== GBM.Model.WORLD_TILE_COUNT * 16) throw new Error('The world tile set must hold eleven tiles');
     if (model.actorTiles.length !== 64) throw new Error('The actor tile set must hold four frames');
     if (model.fontTiles.length !== 59 * 16) throw new Error('The font tile table is incomplete');
     if (model.playerTileBytes.length !== 16 || model.noteTileBytes.length !== 16) {
@@ -170,13 +171,13 @@
     log.push('Theme: ' + model.theme.label + ' | BGP 0x' + hex2(model.theme.bgp) + ' | OBP 0x' + hex2(model.theme.obp));
     log.push('Entry point: 0x0100 -> 0x0150');
     log.push('Program: ' + codeLength + ' bytes at 0x0150-0x' + hex4(0x150 + codeLength - 1));
-    log.push('Data: 0x6000-0x719F (font, sprites, levels, tune, bass, rows, BG map)');
+    log.push('Data: 0x6000-0x71DF (font, sprites, levels, tune, bass, rows, BG map)');
     log.push('Levels: ' + levelSummary);
     log.push('Tune: 16 steps | ' + model.bpm + ' BPM | ' + stepFrames + ' frames/step');
     log.push('Bass: ' + bassNames + ' | ' + bassArmed + ' trigger steps');
     log.push('Pace: ' + model.difficulty.label + ' | ' + model.difficulty.moveDelay + ' frames/step');
     log.push('Sound: NR52 power, NR50/NR51 mix, pulse 1 melody, pulse 2 bass, noise ch4 SFX');
-    log.push('Sprites: world tiles 60-69, hero frames 70-71, enemy frames 72-73, OAM shadow at 0xC100');
+    log.push('Sprites: world tiles 60-70, hero frames 71-72, enemy frames 73-74, OAM shadow at 0xC100');
     log.push('Header checksum: 0x' + hex2(rom[0x14D]));
     log.push('Global checksum: 0x' + hex4(rom[0x14E] * 256 + rom[0x14F]));
     log.push('All checks passed. ROM READY.');
@@ -242,7 +243,7 @@
     copyBlock('font_tiles', 0x8010, 59 * 16);
     copyBlock('bg_map', 0x9800, 1024);
     copyBlock('world_tiles', 0x83C0, GBM.Model.WORLD_TILE_COUNT * 16);
-    copyBlock('actor_tiles', 0x8460, 64);
+    copyBlock('actor_tiles', 0x8470, 64);
     copyBlock('dma_routine', 0xFF80, 8);
 
     // Clear shadow OAM and OAM itself while the LCD is off.
@@ -671,6 +672,8 @@
     code.jp('TouchHazard', 'z');
     code.cp_n(6); // exit
     code.jp('TouchExit', 'z');
+    code.cp_n(15); // game complete
+    code.jp('TouchComplete', 'z');
     code.and_r(R.A);
     code.ret();
 
@@ -691,6 +694,11 @@
 
     code.label('TouchExit');
     code.call('AdvanceLevel');
+    code.scf();
+    code.ret();
+
+    code.label('TouchComplete');
+    code.call('WinGame');
     code.scf();
     code.ret();
 
@@ -984,9 +992,9 @@
     code.label('CopyLevelBlocks');
     code.cp_n(11);
     code.jp('CopyLevelZero', 'c');
-    code.cp_n(15);
+    code.cp_n(16);
     code.jp('CopyLevelZero', 'nc');
-    code.add_a_n(55); // ice, crumble, belt right/left -> tiles 66..69
+    code.add_a_n(55); // ice, crumble, belts, game complete -> tiles 66..70
     code.jp('CopyLevelTile');
     code.label('CopyLevelZero');
     code.xor_r(R.A);
@@ -1377,16 +1385,16 @@
 
     code.label('ShowWin');
     copyBlock('row1_win', 0x9820, 20);
-    copyBlock('row2_over', 0x9840, 20);
+    copyBlock('row2_win', 0x9840, 20);
     lda(V.SCORE);
     code.add_a_n(17);
-    sta(0x9831); // row 1, col 17
+    sta(0x9847); // row 2, col 7
     lda(V.SCORE + 1);
     code.add_a_n(17);
-    sta(0x9832);
+    sta(0x9848);
     lda(V.SCORE + 2);
     code.add_a_n(17);
-    sta(0x9833);
+    sta(0x9849);
     code.ret();
 
     // ------------------------------------------------------------------
@@ -1412,7 +1420,7 @@
     code.ld_de_a();
     code.inc_de();
     lda(V.ANIM_FRAME);
-    code.add_a_n(70);
+    code.add_a_n(71);
     code.ld_de_a();
     code.inc_de();
     code.xor_r(R.A);
@@ -1426,7 +1434,7 @@
     code.inc_de();
     code.ld_de_a();
     code.inc_de();
-    ldA(70);
+    ldA(71);
     code.ld_de_a();
     code.inc_de();
     code.xor_r(R.A);
@@ -1461,7 +1469,7 @@
       code.ld_de_a();
       code.inc_de();
       lda(V.ANIM_FRAME);
-      code.add_a_n(72);
+      code.add_a_n(73);
       code.ld_de_a();
       code.inc_de();
       ldA(0x10); // OBP1
@@ -1474,7 +1482,7 @@
       code.inc_de();
       code.ld_de_a();
       code.inc_de();
-      ldA(72);
+      ldA(73);
       code.ld_de_a();
       code.inc_de();
       ldA(0x10);
@@ -1724,6 +1732,7 @@
     put(rom, DATA.row1_title, model.row1Title);
     put(rom, DATA.row1_level, model.row1Level);
     put(rom, DATA.row1_win, model.row1Win);
+    put(rom, DATA.row2_win, model.row2Win);
     put(rom, DATA.row1_over, model.row1Over);
     put(rom, DATA.row2_over, model.row2Over);
     put(rom, DATA.controls_row, model.controlsRow);

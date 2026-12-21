@@ -106,11 +106,23 @@
             </div>
             <span class="tag">20 × 14 tiles</span>
           </div>
-          <p class="field-help">Paint solid blocks, jump-through platforms, bouncy pads, ice, crumbling blocks, conveyor belts, notes, hazards, an exit, a start tile and three kinds of enemy. <strong>Start</strong> is where the hero enters; reach the <strong>Exit</strong> to finish the level. Ice slides you one extra tile when you let go, crumble blocks break underfoot, and belts carry you left or right while you stand still.</p>
+          <p class="field-help">Paint solid blocks, jump-through platforms, bouncy pads, ice, crumbling blocks, conveyor belts, notes, hazards, an exit, a game complete block, a start tile and three kinds of enemy. <strong>Start</strong> is where the hero enters; reach the <strong>Exit</strong> to finish the level, or touch the <strong>Game complete</strong> block to end the game with a GAME COMPLETE screen. Ice slides you one extra tile when you let go, crumble blocks break underfoot, and belts carry you left or right while you stand still. Zoom in and use the scroll bars or Pan to work on a small area.</p>
 
           <div class="level-tabs" id="levelTabs" role="tablist" aria-label="Choose a level"></div>
+          <div class="zoom-row">
+            <span class="field-label">Zoom</span>
+            <div class="zoom-controls" role="group" aria-label="Level zoom and pan">
+              <button class="zoom-btn" id="zoomOutBtn" type="button" aria-label="Zoom out" disabled>−</button>
+              <span class="zoom-value" id="zoomValue" aria-live="polite">100%</span>
+              <button class="zoom-btn" id="zoomInBtn" type="button" aria-label="Zoom in">+</button>
+              <button class="zoom-btn wide" id="zoomFitBtn" type="button">Fit</button>
+              <button class="zoom-btn wide" id="panToggleBtn" type="button" aria-pressed="false" disabled>Pan</button>
+            </div>
+          </div>
           <div class="level-canvas-wrap">
-            <canvas id="levelCanvas" width="320" height="224" aria-label="Level map editor: 20 by 14 tiles"></canvas>
+            <div class="level-scroll" id="levelScroll">
+              <canvas id="levelCanvas" width="320" height="224" aria-label="Level map editor: 20 by 14 tiles"></canvas>
+            </div>
           </div>
 
           <div class="brush-block level-brush-block">
@@ -295,7 +307,7 @@
             <li><span>2</span><div><strong>Hear it.</strong> The browser preview plays the same melody, bass line and blips through Web Audio while you jump through your levels.</div></li>
             <li><span>3</span><div><strong>Take it.</strong> Export a 32 KB ROM with a valid header, your six levels, animated hero and enemies, interrupt-driven sound, sprites and the same game logic.</div></li>
           </ol>
-          <p class="field-help">In the game: left/right moves and A jumps. Collect notes for score, avoid hazards and enemies, and reach the exit to advance. Three hits and the game is over; clear all six levels to win.</p>
+          <p class="field-help">In the game: left/right moves and A jumps. Collect notes for score, avoid hazards and enemies, and reach the exit to advance. Touch a Game complete block to end the game with GAME COMPLETE. Three hits and the game is over; clear all six levels to win.</p>
         </div>
       </section>
     </div>

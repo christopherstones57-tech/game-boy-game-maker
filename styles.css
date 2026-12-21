@@ -26,11 +26,17 @@
 html {
   scroll-behavior: smooth;
   background: var(--bg);
+  overflow-x: hidden;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
+  overflow-x: hidden;
+  overscroll-behavior: none;
+  touch-action: pan-y pinch-zoom;
   background:
     radial-gradient(900px 480px at 85% -10%, rgba(185, 239, 99, 0.13), transparent 64%),
     radial-gradient(700px 500px at -10% 35%, rgba(255, 184, 77, 0.08), transparent 62%),
@@ -42,6 +48,9 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
+
+/* Hide the host-injected preview badge. */
+freemilk-badge { display: none !important; }
 
 button, input, output { font: inherit; }
 button { color: inherit; touch-action: manipulation; }
@@ -148,7 +157,7 @@ button, a, input { -webkit-tap-highlight-color: transparent; }
 
 .btn:hover { border-color: #566045; background: var(--panel-2); }
 .btn:active { transform: translateY(1px); }
-.btn:focus-visible, .seg-btn:focus-visible, .pad-btn:focus-visible, .game-start-btn:focus-visible, .text-btn:focus-visible, .step-btn:focus-visible, .palette-btn:focus-visible, .pixel-cell:focus-visible, .bass-slot-btn:focus-visible, .bass-step-btn:focus-visible, .level-tab:focus-visible, .level-brush-btn:focus-visible {
+.btn:focus-visible, .seg-btn:focus-visible, .pad-btn:focus-visible, .game-start-btn:focus-visible, .text-btn:focus-visible, .step-btn:focus-visible, .palette-btn:focus-visible, .pixel-cell:focus-visible, .bass-slot-btn:focus-visible, .bass-step-btn:focus-visible, .level-tab:focus-visible, .level-brush-btn:focus-visible, .zoom-btn:focus-visible {
   outline: 2px solid var(--acid);
   outline-offset: 3px;
 }
@@ -523,6 +532,35 @@ h1 span { color: var(--acid); }
 }
 .level-tab:hover { color: var(--ink); background: rgba(255, 255, 255, 0.035); }
 .level-tab.active { background: var(--acid); color: var(--acid-ink); border-color: var(--acid); }
+.zoom-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 12px 0 8px;
+}
+.zoom-row .field-label { margin: 0; }
+.zoom-controls { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.zoom-btn {
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #141910;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.zoom-btn.wide { min-width: 48px; }
+.zoom-btn:hover:not(:disabled) { border-color: #596546; color: var(--ink); }
+.zoom-btn.active { border-color: var(--amber); background: rgba(255, 184, 77, 0.1); color: var(--amber); }
+.zoom-btn:disabled { opacity: 0.38; cursor: default; }
+.zoom-value { min-width: 42px; text-align: center; color: var(--acid); font-size: 10px; font-weight: 700; }
+
 .level-canvas-wrap {
   border: 1px solid #45503a;
   border-radius: 10px;
@@ -530,17 +568,37 @@ h1 span { color: var(--acid); }
   padding: 5px;
   box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.35);
 }
+.level-scroll {
+  width: 100%;
+  aspect-ratio: 320 / 224;
+  max-width: 100%;
+  overflow: auto;
+  border-radius: 4px;
+  background: #0d100b;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #566045 #141910;
+  -webkit-overflow-scrolling: touch;
+}
+.level-scroll::-webkit-scrollbar { width: 12px; height: 12px; }
+.level-scroll::-webkit-scrollbar-track { background: #141910; border-radius: 6px; }
+.level-scroll::-webkit-scrollbar-thumb { background: #566045; border: 2px solid #141910; border-radius: 6px; }
+.level-scroll::-webkit-scrollbar-thumb:hover { background: var(--acid-deep); }
+.level-scroll::-webkit-scrollbar-corner { background: #141910; }
 #levelCanvas {
   display: block;
   width: 100%;
   height: auto;
+  max-width: none;
   aspect-ratio: 320 / 224;
-  border-radius: 4px;
+  border-radius: 0;
   background: #0d100b;
   cursor: crosshair;
   image-rendering: pixelated;
   touch-action: none;
 }
+#levelCanvas.panning { cursor: grab; }
+#levelCanvas.panning:active { cursor: grabbing; }
 .level-palette { display: grid; grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); gap: 5px; }
 .level-brush-btn {
   min-width: 0;
