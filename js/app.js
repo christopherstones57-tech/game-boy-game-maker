@@ -5,6 +5,7 @@
   var GBM = global.GBM;
   var FRAME_MS = 1000 / 59.73; // Game Boy DMG frame rate
   var TITLE_MAX = 15;
+  var BEST_SCORE_KEY = 'gbm-best-score';
 
   var state = null;
   var model = null;
@@ -67,6 +68,27 @@
 
   function $(id) { return document.getElementById(id); }
 
+  // The exported ROM keeps the best score in battery-backed SRAM; the preview
+  // mirrors that save with localStorage so it survives a reload.
+  function loadBestScore() {
+    try {
+      if (!global.localStorage) return 0;
+      var raw = global.localStorage.getItem(BEST_SCORE_KEY);
+      var value = parseInt(raw, 10);
+      if (!isFinite(value) || value <= 0) return 0;
+      return Math.min(999, value | 0);
+    } catch (err) {
+      return 0;
+    }
+  }
+
+  function saveBestScore(value) {
+    try {
+      if (!global.localStorage) return;
+      global.localStorage.setItem(BEST_SCORE_KEY, String(value | 0));
+    } catch (err) { /* storage may be unavailable */ }
+  }
+
   // The host preview injects a "Made with FreeMilk" badge after the app markup.
   // Remove it from the DOM (and keep it out if it is appended later).
   function removeHostBadge() {
@@ -100,8 +122,10 @@
       playerSpeed: GBM.Model.DEFAULT_SPEED,
       jumpHeight: GBM.Model.DEFAULT_JUMP_HEIGHT,
       steps: GBM.Model.DEFAULT_TUNE.slice(),
+      stepHolds: GBM.Model.DEFAULT_TUNE_HOLDS.slice(),
       bpm: 112,
       brush: 8,
+      holdBrush: 0,
       bassNotes: GBM.Model.DEFAULT_BASS_NOTES.slice(),
       bassTriggers: GBM.Model.DEFAULT_BASS_TRIGGERS.slice(),
       bassSlot: 0,
@@ -127,6 +151,7 @@
       prevUp: false,
       jumpQueued: false,
       score: 0,
+      best: loadBestScore(),
       lives: 3,
       map: null,
       enemies: [],
@@ -152,6 +177,7 @@
     syncDifficultyButtons();
     syncSpeedButtons();
     syncJumpButtons();
+    syncLengthButtons();
     refreshModel();
     buildLevelEditor();
     syncAudioUi();
@@ -184,6 +210,7 @@
     dom.jumpControl = $('jumpControl');
     dom.paceHelp = $('paceHelp');
     dom.notePalette = $('notePalette');
+    dom.lengthControl = $('lengthControl');
     dom.tuneGrid = $('tuneGrid');
     dom.levelTabs = $('levelTabs');
     dom.levelScroll = $('levelScroll');
@@ -242,6 +269,7 @@
       getConfig: function () {
         return {
           steps: state.steps,
+          stepHolds: state.stepHolds,
           bpm: state.bpm,
           bassNotes: state.bassNotes,
           bassTriggers: state.bassTriggers
@@ -274,6 +302,7 @@
       playerSpeed: state.playerSpeed,
       jumpHeight: state.jumpHeight,
       steps: state.steps,
+      stepHolds: state.stepHolds,
       bpm: state.bpm,
       bassNotes: state.bassNotes,
       bassTriggers: state.bassTriggers,
@@ -339,6 +368,13 @@
       });
     });
 
+    Array.prototype.forEach.call(dom.lengthControl.querySelectorAll('[data-length]'), function (btn) {
+      btn.addEventListener('click', function () {
+        state.holdBrush = Number(btn.dataset.length) ? 1 : 0;
+        syncLengthButtons();
+      });
+    });
+
     dom.tempoInput.addEventListener('input', function () {
       state.bpm = GBM.Model.clampInt(dom.tempoInput.value, 72, 180, 112);
       refreshModel();
@@ -354,6 +390,7 @@
 
     dom.tuneClearBtn.addEventListener('click', function () {
       state.steps = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      state.stepHolds = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
       renderTuneGrid();
       refreshModel();
       toast('Tune cleared. Paint notes to build a new loop.');
@@ -361,6 +398,7 @@
 
     dom.tuneResetBtn.addEventListener('click', function () {
       state.steps = GBM.Model.DEFAULT_TUNE.slice();
+      state.stepHolds = GBM.Model.DEFAULT_TUNE_HOLDS.slice();
       renderTuneGrid();
       refreshModel();
       toast('Tune reset to the default hook.');
@@ -505,6 +543,14 @@
     });
   }
 
+  function syncLengthButtons() {
+    Array.prototype.forEach.call(dom.lengthControl.querySelectorAll('[data-length]'), function (btn) {
+      var active = (Number(btn.dataset.length) ? 1 : 0) === (state.holdBrush ? 1 : 0);
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
   function setPlayerSpeed(key) {
     if (!GBM.Model.SPEEDS[key]) return;
     state.playerSpeed = key;
@@ -571,7 +617,9 @@
   }
 
   function paintStep(index) {
-    state.steps[index] = state.brush;
+    var note = state.brush | 0;
+    state.steps[index] = note;
+    state.stepHolds[index] = note === 0 ? 0 : (state.holdBrush ? 1 : 0);
     renderTuneGrid();
     refreshModel();
   }
@@ -579,9 +627,13 @@
   function renderTuneGrid() {
     stepButtons.forEach(function (btn, i) {
       var note = state.steps[i] | 0;
+      var held = note !== 0 && state.stepHolds[i] ? 1 : 0;
       btn.dataset.note = String(note);
-      btn.textContent = note === 0 ? '—' : GBM.Model.NOTE_NAMES[note];
-      btn.setAttribute('aria-label', 'Step ' + (i + 1) + ': ' + (note === 0 ? 'rest' : GBM.Model.NOTE_NAMES[note]));
+      btn.dataset.hold = String(held);
+      var name = note === 0 ? '—' : GBM.Model.NOTE_NAMES[note];
+      btn.textContent = held ? name + '~' : name;
+      var label = note === 0 ? 'rest' : GBM.Model.NOTE_NAMES[note] + (held ? ', held' : ', pluck');
+      btn.setAttribute('aria-label', 'Step ' + (i + 1) + ': ' + label);
     });
   }
 
@@ -1502,6 +1554,10 @@
   }
 
   function endGame(win) {
+    if (game.score > game.best) {
+      game.best = game.score;
+      saveBestScore(game.best);
+    }
     game.mode = 'over';
     game.win = !!win;
     audio.stopMusic();
@@ -1771,12 +1827,30 @@
     return row;
   }
 
+  function drawTitleRow1() {
+    var row = model.row1Title.slice();
+    var best = threeDigits(game.best);
+    row[11] = tileIndexForDigit(best.charAt(0));
+    row[12] = tileIndexForDigit(best.charAt(1));
+    row[13] = tileIndexForDigit(best.charAt(2));
+    return row;
+  }
+
   function drawOverRow1() {
     var row = model.row1Over.slice();
     var score = threeDigits(game.score);
     row[17] = tileIndexForDigit(score.charAt(0));
     row[18] = tileIndexForDigit(score.charAt(1));
     row[19] = tileIndexForDigit(score.charAt(2));
+    return row;
+  }
+
+  function drawOverRow2() {
+    var row = model.row2Over.slice();
+    var best = threeDigits(game.best);
+    row[6] = tileIndexForDigit(best.charAt(0));
+    row[7] = tileIndexForDigit(best.charAt(1));
+    row[8] = tileIndexForDigit(best.charAt(2));
     return row;
   }
 
@@ -1838,9 +1912,9 @@
       row2 = drawStatusPlayRow();
     } else if (game.mode === 'over') {
       row1 = game.win ? drawWinRow1() : drawOverRow1();
-      row2 = game.win ? drawWinRow2() : model.row2Over;
+      row2 = game.win ? drawWinRow2() : drawOverRow2();
     } else {
-      row1 = model.row1Title;
+      row1 = drawTitleRow1();
       row2 = model.statusTitle;
     }
 

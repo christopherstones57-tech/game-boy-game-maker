@@ -169,7 +169,7 @@
               <span aria-hidden="true">▶</span> Play tune
             </button>
           </div>
-          <p class="field-help">Pick a note, then tap steps to paint a 16-step loop. It plays on pulse 1. The bass line below uses pulse 2: choose four low notes and the melody steps that trigger them.</p>
+          <p class="field-help">Pick a note and a length, then tap steps to paint a 16-step loop. Pluck is a short note; Held rings longer (marked with ~). It plays on pulse 1. The bass line below uses pulse 2: choose four low notes and the melody steps that trigger them.</p>
 
           <div class="brush-block">
             <div class="block-label-row">
@@ -180,6 +180,14 @@
               </span>
             </div>
             <div class="note-palette" id="notePalette" role="group" aria-label="Choose a note to paint"></div>
+          </div>
+
+          <div class="block-label-row tune-length-row">
+            <span class="field-label">Note length</span>
+            <div class="segmented" id="lengthControl" role="group" aria-label="Choose note length">
+              <button type="button" class="seg-btn active" data-length="0" aria-pressed="true">Pluck</button>
+              <button type="button" class="seg-btn" data-length="1" aria-pressed="false">Held</button>
+            </div>
           </div>
 
           <div class="tune-grid-wrap">
@@ -302,7 +310,7 @@
             </div>
             <div class="rom-copy">
               <strong id="romFileName">beat-catcher.gb</strong>
-              <span>32 KB · ROM ONLY · DMG · Header + global checksums fixed</span>
+              <span>32 KB · MBC1+RAM+BATTERY · 8 KB SRAM · DMG · Header + global checksums fixed</span>
             </div>
           </div>
 
@@ -334,9 +342,9 @@
           <ol class="help-steps">
             <li><span>1</span><div><strong>Make it.</strong> Your title, 17 levels, animated art, pace and 16-step tune are saved into the builder.</div></li>
             <li><span>2</span><div><strong>Hear it.</strong> The browser preview plays the same melody, bass line and blips through Web Audio while you jump through your levels.</div></li>
-            <li><span>3</span><div><strong>Take it.</strong> Export a 32 KB ROM with a valid header, your 17 levels, animated hero and enemies, interrupt-driven sound, sprites and the same game logic.</div></li>
+            <li><span>3</span><div><strong>Take it.</strong> Export a 32 KB ROM with a valid battery-backed header, your 17 levels, animated hero and enemies, interrupt-driven sound, sprites and the same game logic.</div></li>
           </ol>
-          <p class="field-help">In the game: left/right moves and A jumps. Collect notes for score, avoid hazards and enemies, and reach the exit to advance. Touch a Game complete block to end the game with GAME COMPLETE. Three hits and the game is over; clear all 17 levels to win.</p>
+          <p class="field-help">In the game: left/right moves and A jumps. Collect notes for score, avoid hazards and enemies, and reach the exit to advance. Touch a Game complete block to end the game with GAME COMPLETE. Three hits and the game is over; clear all 17 levels to win. Your best score is saved in cartridge RAM and shown on the title and game-over screens.</p>
         </div>
       </section>
     </div>

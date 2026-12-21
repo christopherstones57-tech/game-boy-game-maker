@@ -19,6 +19,8 @@
 
   // A bright 16-step C-major hook: C5 . E5 G5 . E5 D5 . C5 E5 . G5 A5 . G5 .
   var DEFAULT_TUNE = [8, 0, 10, 12, 0, 10, 9, 0, 8, 10, 0, 12, 13, 0, 12, 0];
+  // 0 = short pluck, 1 = held note (slower envelope, longer ring).
+  var DEFAULT_TUNE_HOLDS = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
   // Player speed presets: frames the hero waits between tile steps.
   var SPEEDS = {
@@ -664,6 +666,13 @@
       steps.push(note);
     }
 
+    var sourceHolds = raw.stepHolds && raw.stepHolds.length ? raw.stepHolds : DEFAULT_TUNE_HOLDS;
+    var stepHolds = [];
+    for (var sh = 0; sh < 16; sh++) {
+      var held = clampInt(sourceHolds[sh], 0, 1, DEFAULT_TUNE_HOLDS[sh]) ? 1 : 0;
+      stepHolds.push(steps[sh] ? held : 0);
+    }
+
     var sourceBassNotes = raw.bassNotes && raw.bassNotes.length ? raw.bassNotes : DEFAULT_BASS_NOTES;
     var bassNotes = [];
     for (var bn = 0; bn < 4; bn++) {
@@ -728,12 +737,12 @@
 
     var statusTitle = font.rowTiles('PRESS START', 'center', 20);
     var statusPlay = font.rowTiles('SCORE 000 LIVES 3', 'left', 20);
-    var row1Title = font.rowTiles('REACH THE EXIT', 'center', 20);
+    var row1Title = font.rowTiles('BEST 000', 'center', 20);
     var row1Level = font.rowTiles('LEVEL 1', 'center', 20);
     var row1Win = font.rowTiles('GAME COMPLETE', 'center', 20);
     var row2Win = font.rowTiles('SCORE 000  PRESS A', 'center', 20);
     var row1Over = font.rowTiles('GAME OVER  SCORE 000', 'left', 20);
-    var row2Over = font.rowTiles('PRESS A TO REPLAY', 'center', 20);
+    var row2Over = font.rowTiles('BEST 000  PRESS A', 'center', 20);
     var controlsRow = font.rowTiles('D-PAD MOVE  A: JUMP', 'center', 20);
     var titleRow = font.rowTiles(safeTitle, 'center', 20);
 
@@ -760,6 +769,7 @@
       bpm: bpm,
       steps: steps,
       stepsArray: new Uint8Array(steps),
+      stepHolds: stepHolds,
       moveDelay: speed.moveDelay,
       melodyFreqs: MELODY_FREQS,
       bassFreqs: BASS_FREQS,
@@ -785,6 +795,7 @@
       bassTable: makeBassTable(bassNotes),
       bassTriggerTable: makeBassTriggerTable(bassTriggers),
       melodyTable: new Uint8Array(steps),
+      holdTable: new Uint8Array(stepHolds),
       statusTitle: statusTitle,
       statusPlay: statusPlay,
       row1Title: row1Title,
@@ -821,6 +832,7 @@
     DEFAULT_BASS_NOTES: DEFAULT_BASS_NOTES,
     DEFAULT_BASS_TRIGGERS: DEFAULT_BASS_TRIGGERS,
     DEFAULT_TUNE: DEFAULT_TUNE,
+    DEFAULT_TUNE_HOLDS: DEFAULT_TUNE_HOLDS,
     SPEEDS: SPEEDS,
     DEFAULT_SPEED: DEFAULT_SPEED,
     JUMP_MIN: JUMP_MIN,

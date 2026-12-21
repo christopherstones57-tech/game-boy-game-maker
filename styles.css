@@ -465,6 +465,8 @@ h1 span { color: var(--acid); }
 .palette-btn[data-note="0"] { color: var(--faint); }
 .palette-btn[data-note="0"].active { color: #24180a; }
 
+.tune-length-row { margin-top: 12px; }
+.tune-length-row .segmented { min-width: 142px; }
 .tune-grid-wrap { margin-top: 13px; overflow: visible; }
 .tune-grid {
   display: grid;
@@ -515,6 +517,12 @@ h1 span { color: var(--acid); }
   color: var(--acid);
 }
 .step-btn:not([data-note="0"])::after { background: var(--acid); box-shadow: 0 0 7px rgba(185, 239, 99, 0.45); }
+.step-btn[data-hold="1"] {
+  background: linear-gradient(160deg, rgba(126, 214, 209, 0.2), rgba(126, 214, 209, 0.06));
+  border-color: rgba(126, 214, 209, 0.55);
+  color: var(--cyan);
+}
+.step-btn[data-hold="1"]::after { background: var(--cyan); box-shadow: 0 0 7px rgba(126, 214, 209, 0.45); height: 5px; }
 .step-btn:hover { transform: translateY(-2px); border-color: var(--acid); }
 .step-btn.playing { box-shadow: 0 0 0 2px var(--amber), 0 0 15px rgba(255, 184, 77, 0.26); border-color: var(--amber); }
 .step-btn[data-note="0"] { color: #6f7564; }

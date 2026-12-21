@@ -10,6 +10,7 @@
     this.getConfig = hooks.getConfig || function () {
       return {
         steps: GBM.Model.DEFAULT_TUNE,
+        stepHolds: GBM.Model.DEFAULT_TUNE_HOLDS,
         bpm: 112,
         bassNotes: GBM.Model.DEFAULT_BASS_NOTES,
         bassTriggers: GBM.Model.DEFAULT_BASS_TRIGGERS
@@ -113,8 +114,25 @@
   AudioPreview.prototype._scheduleStep = function (note, index, time, stepSec, cfg) {
     var model = GBM.Model;
     note = Math.max(0, Math.min(15, note | 0));
+    var holds = cfg && cfg.stepHolds ? cfg.stepHolds : model.DEFAULT_TUNE_HOLDS;
+    var held = !!(holds && holds[index]);
     if (note > 0) {
-      this._tone(model.MELODY_FREQS[note], time, Math.min(stepSec * 0.95, 0.19), 0.2);
+      var duration = Math.min(stepSec * 0.95, 0.19);
+      if (held) {
+        // The Game Boy envelope for a held step rings for up to 0.75 s.
+        // Stop the preview tone at the next melody note, as pulse 1 would.
+        duration = 0.75;
+        var steps = cfg && cfg.steps ? cfg.steps : model.DEFAULT_TUNE;
+        for (var ahead = 1; ahead < 16; ahead++) {
+          var nextNote = steps[(index + ahead) % 16];
+          if (nextNote) {
+            var untilNext = ahead * stepSec;
+            if (untilNext < duration) duration = untilNext;
+            break;
+          }
+        }
+      }
+      this._tone(model.MELODY_FREQS[note], time, duration, 0.2);
     }
 
     var triggers = cfg && cfg.bassTriggers ? cfg.bassTriggers : model.DEFAULT_BASS_TRIGGERS;

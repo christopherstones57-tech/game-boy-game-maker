@@ -7,6 +7,7 @@
     font_tiles: 0x6000,
     player_tile: 0x6400,
     note_tile: 0x6410,
+    hold_table: 0x6420,
     freq_table: 0x6430,
     bass_table: 0x6450,
     melody_table: 0x6460,
@@ -34,6 +35,9 @@
   var ENEMY_DATA = 0xC330;
   var ENEMY_SLOTS = 8;
   var ENEMY_RECORD = 5; // type, x, y, dir, timer
+  // Battery-backed cartridge save: magic, BCD hundreds/tens/ones, XOR checksum.
+  var SRAM_BEST = 0xA000;
+  var SRAM_MAGIC = 0xA5;
 
   var LOGO = [
     0xCE, 0xED, 0x66, 0x66, 0xCC, 0x0D, 0x00, 0x0B,
@@ -71,7 +75,9 @@
     PREV_JUMP: 0xC01E,
     ANIM_TICK: 0xC01F,
     ANIM_FRAME: 0xC020,
-    SLIDE_DIR: 0xC021        // 0 none, 1 right, 2 left
+    SLIDE_DIR: 0xC021,       // 0 none, 1 right, 2 left
+    BEST: 0xC022,            // BCD: hundreds, tens, ones (3 bytes)
+    MELODY_HOLD: 0xC025      // 1 while the current pulse 1 note is held
   };
 
   function buildRom(options) {
@@ -99,6 +105,7 @@
       { name: 'master volume NR50', bytes: [0xE0, 0x24] },
       { name: 'panning NR51', bytes: [0xE0, 0x25] },
       { name: 'melody trigger NR14', bytes: [0xE0, 0x14] },
+      { name: 'held note NR12', bytes: [0x3E, 0xC4, 0xE0, 0x12] },
       { name: 'bass trigger NR24', bytes: [0xE0, 0x19] },
       { name: 'noise trigger NR44', bytes: [0xE0, 0x23] },
       { name: 'OAM DMA wait in HRAM', bytes: [0xCD, 0x80, 0xFF] }
@@ -119,6 +126,7 @@
 
     if (!built.labels.VBlankISR) throw new Error('Missing VBlankISR label');
     if (model.melodyTable.length !== 16) throw new Error('The tune table must be 16 steps');
+    if (model.holdTable.length !== 16) throw new Error('The hold table must be 16 steps');
     if (model.freqTable.length !== 32) throw new Error('The frequency table must hold 16 notes');
     if (model.bassTable.length !== 8) throw new Error('The bass note table must hold 4 notes');
     if (model.bassTriggerTable.length !== 16) throw new Error('The bass trigger table must hold 16 steps');
@@ -142,6 +150,8 @@
     }
     if (rom[0x40] !== 0xC3) throw new Error('VBlank interrupt vector is missing');
     if (rom[0x14D] !== headerChecksum(rom)) throw new Error('Header checksum mismatch');
+    if (rom[0x147] !== 0x03) throw new Error('Cartridge header must select MBC1+RAM+BATTERY');
+    if (rom[0x149] !== 0x02) throw new Error('Cartridge header must declare 8 KB RAM');
 
     checks.asm = true;
     checks.header = true;
@@ -151,6 +161,8 @@
 
     var bassArmed = 0;
     for (var bi = 0; bi < 16; bi++) if (model.bassTriggers[bi]) bassArmed++;
+    var heldSteps = 0;
+    for (var hi = 0; hi < 16; hi++) if (model.stepHolds[hi]) heldSteps++;
     var bassNames = model.bassNotes.map(function (index) {
       return GBM.Model.BASS_NOTE_NAMES[index] || '?';
     }).join(' > ');
@@ -173,17 +185,18 @@
     var stepFrames = Math.max(5, Math.min(12, Math.round(896 / model.bpm)));
     log.push('GBM-1 ROM BUILDER');
     log.push('Title: ' + model.title);
-    log.push('Cartridge: ROM ONLY | 32 KB | DMG');
+    log.push('Cartridge: MBC1+RAM+BATTERY | 32 KB ROM + 8 KB RAM | DMG');
     log.push('Theme: ' + model.theme.label + ' | BGP 0x' + hex2(model.theme.bgp) + ' | OBP 0x' + hex2(model.theme.obp));
     log.push('Entry point: 0x0100 -> 0x0150');
     log.push('Program: ' + codeLength + ' bytes at 0x0150-0x' + hex4(0x150 + codeLength - 1));
     log.push('Data: 0x6000-0x7FE7 (font, sprites, levels, tune, bass, rows, BG map)');
     log.push('Levels: ' + levelSummary);
-    log.push('Tune: 16 steps | ' + model.bpm + ' BPM | ' + stepFrames + ' frames/step');
+    log.push('Tune: 16 steps | ' + model.bpm + ' BPM | ' + stepFrames + ' frames/step | ' + heldSteps + ' held');
     log.push('Bass: ' + bassNames + ' | ' + bassArmed + ' trigger steps');
     log.push('Pace: ' + model.difficulty.label + ' | speed ' + model.speed.label + ' (' + model.moveDelay + ' frames/step) | jump height ' + model.jumpHeight + ' tiles');
     log.push('Sound: NR52 power, NR50/NR51 mix, pulse 1 melody, pulse 2 bass, noise ch4 SFX');
     log.push('Sprites: world tiles 60-70, hero frames 71-72, enemy frames 73-80, OAM shadow at 0xC100');
+    log.push('Save: best score in battery-backed SRAM at 0xA000-0xA004 (magic, BCD digits, checksum)');
     log.push('Header checksum: 0x' + hex2(rom[0x14D]));
     log.push('Global checksum: 0x' + hex4(rom[0x14E] * 256 + rom[0x14F]));
     log.push('All checks passed. ROM READY.');
@@ -225,6 +238,12 @@
     code.label('Start');
     code.di();
     code.ld_sp_nn(0xDFF0);
+
+    // Enable battery-backed cartridge RAM (MBC1) and select RAM bank 0.
+    ldA(0x0A);
+    code.ld_nn_a(0x0000);
+    code.xor_r(R.A);
+    code.ld_nn_a(0x4000);
 
     // Wait for VBlank before switching the LCD off.
     code.label('WaitForVBlank');
@@ -279,7 +298,7 @@
       V.NOTE_Y, V.NOTE_Y + 1, V.NOTE_Y + 2,
       V.BASS_INDEX, V.LEVEL_INDEX, V.MOVE_DELAY, V.PLAYER_Y,
       V.START_X, V.START_Y, V.JUMP_LEFT, V.VERT_DELAY,
-      V.PREV_JUMP, V.ANIM_TICK, V.ANIM_FRAME, V.SLIDE_DIR
+      V.PREV_JUMP, V.ANIM_TICK, V.ANIM_FRAME, V.SLIDE_DIR, V.MELODY_HOLD
     ].forEach(function (addr) { sta(addr); });
 
     ldA(3);
@@ -290,6 +309,10 @@
     sta(V.SND_STEP);
     ldA(1);
     sta(V.SND_ON);
+
+    // Load the saved best score from SRAM and show it on the title screen.
+    code.call('LoadBestScore');
+    code.call('ShowTitleBest');
 
     // Enable VBlank interrupt, then switch the LCD on.
     code.xor_r(R.A);
@@ -410,6 +433,7 @@
     sta(V.ANIM_TICK);
     sta(V.ANIM_FRAME);
     sta(V.SLIDE_DIR);
+    sta(V.MELODY_HOLD);
     ldA(3);
     sta(V.LIVES);
     ldA(0xFF);
@@ -1259,6 +1283,7 @@
     code.ldh_n_a(0x17);
     ldA(0x80);
     code.ldh_n_a(0x19);
+    code.call('UpdateBestScore');
     code.call('ShowWin');
     code.call('SfxCatch');
     code.ret();
@@ -1497,6 +1522,7 @@
     code.ldh_n_a(0x17); // silence pulse 2
     ldA(0x80);
     code.ldh_n_a(0x19);
+    code.call('UpdateBestScore');
     code.call('ShowGameOver');
     code.ret();
 
@@ -1512,6 +1538,15 @@
     lda(V.SCORE + 2);
     code.add_a_n(17);
     sta(0x9833);
+    lda(V.BEST);
+    code.add_a_n(17);
+    sta(0x9846); // row 2, col 6
+    lda(V.BEST + 1);
+    code.add_a_n(17);
+    sta(0x9847);
+    lda(V.BEST + 2);
+    code.add_a_n(17);
+    sta(0x9848);
     code.ret();
 
     code.label('ShowWin');
@@ -1526,6 +1561,119 @@
     lda(V.SCORE + 2);
     code.add_a_n(17);
     sta(0x9849);
+    code.ret();
+
+    // ------------------------------------------------------------------
+    // Best score: battery-backed SRAM record + title and game-over display.
+    // ------------------------------------------------------------------
+    // Load the saved best score into V.BEST (000 when the record is blank or bad).
+    code.label('LoadBestScore');
+    code.xor_r(R.A);
+    sta(V.BEST);
+    sta(V.BEST + 1);
+    sta(V.BEST + 2);
+
+    lda(SRAM_BEST);
+    code.cp_n(SRAM_MAGIC);
+    code.ret('nz');
+    lda(SRAM_BEST + 1);
+    code.cp_n(10);
+    code.ret('nc');
+    lda(SRAM_BEST + 2);
+    code.cp_n(10);
+    code.ret('nc');
+    lda(SRAM_BEST + 3);
+    code.cp_n(10);
+    code.ret('nc');
+
+    // Check the XOR checksum: magic ^ hundreds ^ tens ^ ones.
+    lda(SRAM_BEST);
+    code.ld_r_r(R.B, R.A);
+    lda(SRAM_BEST + 1);
+    code.xor_r(R.B);
+    code.ld_r_r(R.B, R.A);
+    lda(SRAM_BEST + 2);
+    code.xor_r(R.B);
+    code.ld_r_r(R.B, R.A);
+    lda(SRAM_BEST + 3);
+    code.xor_r(R.B);
+    code.ld_r_r(R.B, R.A);
+    lda(SRAM_BEST + 4);
+    code.cp_r(R.B);
+    code.ret('nz');
+
+    lda(SRAM_BEST + 1);
+    sta(V.BEST);
+    lda(SRAM_BEST + 2);
+    sta(V.BEST + 1);
+    lda(SRAM_BEST + 3);
+    sta(V.BEST + 2);
+    code.ret();
+
+    // Write V.BEST digits into the title row ("BEST 000", cols 11-13).
+    code.label('ShowTitleBest');
+    lda(V.BEST);
+    code.add_a_n(17);
+    sta(0x982B);
+    lda(V.BEST + 1);
+    code.add_a_n(17);
+    sta(0x982C);
+    lda(V.BEST + 2);
+    code.add_a_n(17);
+    sta(0x982D);
+    code.ret();
+
+    // If SCORE > BEST, mirror it in WRAM and write the SRAM record.
+    code.label('UpdateBestScore');
+    lda(V.SCORE);
+    code.ld_r_r(R.B, R.A);
+    lda(V.BEST);
+    code.cp_r(R.B);
+    code.jp('SaveBestScore', 'c');
+    code.jp('BestScoreDone', 'nz');
+    lda(V.SCORE + 1);
+    code.ld_r_r(R.B, R.A);
+    lda(V.BEST + 1);
+    code.cp_r(R.B);
+    code.jp('SaveBestScore', 'c');
+    code.jp('BestScoreDone', 'nz');
+    lda(V.SCORE + 2);
+    code.ld_r_r(R.B, R.A);
+    lda(V.BEST + 2);
+    code.cp_r(R.B);
+    code.jp('SaveBestScore', 'c');
+    code.jp('BestScoreDone', 'nz');
+    code.ret();
+
+    code.label('SaveBestScore');
+    lda(V.SCORE);
+    sta(V.BEST);
+    lda(V.SCORE + 1);
+    sta(V.BEST + 1);
+    lda(V.SCORE + 2);
+    sta(V.BEST + 2);
+
+    ldA(SRAM_MAGIC);
+    sta(SRAM_BEST);
+    lda(V.SCORE);
+    sta(SRAM_BEST + 1);
+    lda(V.SCORE + 1);
+    sta(SRAM_BEST + 2);
+    lda(V.SCORE + 2);
+    sta(SRAM_BEST + 3);
+
+    ldA(SRAM_MAGIC);
+    code.ld_r_r(R.B, R.A);
+    lda(V.SCORE);
+    code.xor_r(R.B);
+    code.ld_r_r(R.B, R.A);
+    lda(V.SCORE + 1);
+    code.xor_r(R.B);
+    code.ld_r_r(R.B, R.A);
+    lda(V.SCORE + 2);
+    code.xor_r(R.B);
+    sta(SRAM_BEST + 4);
+    code.label('BestScoreDone');
     code.ret();
 
     // ------------------------------------------------------------------
@@ -1730,9 +1878,15 @@
     code.and_n(0x0F);
     sta(V.SND_STEP);
 
-    // Melody note lookup.
+    // D = hold flag for this step (0 pluck, 1 held).
     code.ld_r_r(R.C, R.A);
     code.ld_r_n(R.B, 0);
+    code.ld_hl_nn('hold_table');
+    code.add_hl_rr(0);
+    code.ld_a_hl();
+    code.ld_r_r(R.D, R.A);
+
+    // Melody note lookup.
     code.ld_hl_nn('melody_table');
     code.add_hl_rr(0);
     code.ld_a_hl();
@@ -1747,8 +1901,19 @@
     code.add_hl_rr(0);
     code.ld_a_hl();
     code.ldh_n_a(0x13); // NR13 frequency low
-    ldA(0xC1); // volume 12, decay pace 1
+
+    // Held steps keep the starting volume but decay much slower.
+    code.ld_a_d();
+    sta(V.MELODY_HOLD);
+    code.and_r(R.A);
+    code.jp('MelodyHeldEnv', 'nz');
+    ldA(0xC1); // pluck: volume 12, decay pace 1
+    code.jp('MelodySetEnv');
+    code.label('MelodyHeldEnv');
+    ldA(0xC4); // held: volume 12, decay pace 4 (about 0.75 s)
+    code.label('MelodySetEnv');
     code.ldh_n_a(0x12); // NR12 envelope
+
     code.inc_hl_pair();
     code.ld_a_hl();
     code.or_n(0x80); // trigger + frequency high
@@ -1756,6 +1921,9 @@
     code.jp('MelodyDone');
 
     code.label('MelodyRest');
+    lda(V.MELODY_HOLD);
+    code.and_r(R.A);
+    code.jp('MelodyDone', 'nz'); // let a held note ring through rests
     code.xor_r(R.A);
     code.ldh_n_a(0x12); // volume 0
     ldA(0x80);
@@ -1865,6 +2033,7 @@
     put(rom, DATA.player_tile, model.playerTileBytes);
     put(rom, DATA.note_tile, model.noteTileBytes);
     put(rom, DATA.freq_table, model.freqTable);
+    put(rom, DATA.hold_table, model.holdTable);
     put(rom, DATA.bass_table, model.bassTable);
     put(rom, DATA.bass_trigger_table, model.bassTriggerTable);
     put(rom, DATA.melody_table, model.melodyTable);
@@ -1907,9 +2076,9 @@
     rom[0x144] = 0x00; // new licensee code
     rom[0x145] = 0x00;
     rom[0x146] = 0x00; // SGB flag
-    rom[0x147] = 0x00; // ROM ONLY
+    rom[0x147] = 0x03; // MBC1 + RAM + BATTERY
     rom[0x148] = 0x00; // 32 KB
-    rom[0x149] = 0x00; // no RAM
+    rom[0x149] = 0x02; // 8 KB battery-backed RAM
     rom[0x14A] = 0x01; // non-Japanese
     rom[0x14B] = 0x00; // old licensee: none
     rom[0x14C] = 0x00; // mask ROM version
