@@ -221,16 +221,16 @@
             </div>
             <button class="text-btn" id="resetArtBtn" type="button">Reset art</button>
           </div>
-          <p class="field-help">Choose a hero frame, an enemy frame or a world block, then paint its 8×8 pixels. The hero, the shared enemy, bouncer, sprinter and hunter each have two animation frames; block tiles become the level map graphics. <strong>Erase all blocks</strong> clears every block tile and <strong>Fill all blocks</strong> fills them with the primary ink.</p>
+          <p class="field-help">Choose a hero frame, an enemy frame or a world block, then paint its 8×8 pixels. The hero, the shared enemy, bouncer, sprinter and hunter each have two animation frames; block tiles become the level map graphics. <strong>Erase selected art</strong> clears whichever frame or tile is chosen, and <strong>Fill selected art</strong> fills it with the primary ink.</p>
 
           <label class="field-label" for="artAsset">Editing</label>
           <select id="artAsset" class="art-select" aria-describedby="artHelp"></select>
 
           <div class="block-label-row art-block-tools">
-            <span class="field-label">Block tools</span>
+            <span class="field-label">Selected art tools</span>
             <span class="inline-actions">
-              <button class="text-btn" id="artEraseBlocksBtn" type="button">Erase all blocks</button>
-              <button class="text-btn" id="artFillBlocksBtn" type="button">Fill all blocks</button>
+              <button class="text-btn" id="artEraseBlocksBtn" type="button">Erase selected art</button>
+              <button class="text-btn" id="artFillBlocksBtn" type="button">Fill selected art</button>
             </span>
           </div>
 
