@@ -22,10 +22,10 @@
     row1_level: 0x6920,
     row1_win: 0x6934,
     world_tiles: 0x6960,
-    actor_tiles: 0x69C0,
-    level_maps: 0x6A00,
-    level_starts: 0x70C0,
-    level_enemies: 0x70D0
+    actor_tiles: 0x6A00,
+    level_maps: 0x6A40,
+    level_starts: 0x7100,
+    level_enemies: 0x7110
   };
 
   var LEVEL_MAP_STRIDE = 0x120;
@@ -69,7 +69,8 @@
     VERT_DELAY: 0xC01D,
     PREV_JUMP: 0xC01E,
     ANIM_TICK: 0xC01F,
-    ANIM_FRAME: 0xC020
+    ANIM_FRAME: 0xC020,
+    SLIDE_DIR: 0xC021        // 0 none, 1 right, 2 left
   };
 
   function buildRom(options) {
@@ -123,7 +124,7 @@
     if (!model.levels || model.levels.length !== 6) throw new Error('The ROM needs six level maps');
     if (model.levelStarts.length !== 12) throw new Error('Each level needs a start position');
     if (model.levelEnemies.length !== 144) throw new Error('The enemy tables must hold 6 levels of 8 slots');
-    if (model.worldTiles.length !== 96) throw new Error('The world tile set must hold six tiles');
+    if (model.worldTiles.length !== GBM.Model.WORLD_TILE_COUNT * 16) throw new Error('The world tile set must hold ten tiles');
     if (model.actorTiles.length !== 64) throw new Error('The actor tile set must hold four frames');
     if (model.fontTiles.length !== 59 * 16) throw new Error('The font tile table is incomplete');
     if (model.playerTileBytes.length !== 16 || model.noteTileBytes.length !== 16) {
@@ -154,10 +155,10 @@
       for (var y = 0; y < GBM.Model.LEVEL_HEIGHT; y++) {
         for (var x = 0; x < GBM.Model.LEVEL_WIDTH; x++) {
           var code = level[y][x];
-          if (code === 2) notes++;
-          else if (code === 3) hazards++;
-          else if (code === 4) exits++;
-          else if (code === 5) starts++;
+          if (code === 4) notes++;
+          else if (code === 5) hazards++;
+          else if (code === 6) exits++;
+          else if (code === 7) starts++;
         }
       }
       return 'L' + (index + 1) + ' (' + notes + ' notes, ' + hazards + ' hazards, ' + starts + ' start, ' + exits + ' exit)';
@@ -169,13 +170,13 @@
     log.push('Theme: ' + model.theme.label + ' | BGP 0x' + hex2(model.theme.bgp) + ' | OBP 0x' + hex2(model.theme.obp));
     log.push('Entry point: 0x0100 -> 0x0150');
     log.push('Program: ' + codeLength + ' bytes at 0x0150-0x' + hex4(0x150 + codeLength - 1));
-    log.push('Data: 0x6000-0x715F (font, sprites, levels, tune, bass, rows, BG map)');
+    log.push('Data: 0x6000-0x719F (font, sprites, levels, tune, bass, rows, BG map)');
     log.push('Levels: ' + levelSummary);
     log.push('Tune: 16 steps | ' + model.bpm + ' BPM | ' + stepFrames + ' frames/step');
     log.push('Bass: ' + bassNames + ' | ' + bassArmed + ' trigger steps');
     log.push('Pace: ' + model.difficulty.label + ' | ' + model.difficulty.moveDelay + ' frames/step');
     log.push('Sound: NR52 power, NR50/NR51 mix, pulse 1 melody, pulse 2 bass, noise ch4 SFX');
-    log.push('Sprites: world tiles 60-65, hero frames 66-67, enemy frames 68-69, OAM shadow at 0xC100');
+    log.push('Sprites: world tiles 60-69, hero frames 70-71, enemy frames 72-73, OAM shadow at 0xC100');
     log.push('Header checksum: 0x' + hex2(rom[0x14D]));
     log.push('Global checksum: 0x' + hex4(rom[0x14E] * 256 + rom[0x14F]));
     log.push('All checks passed. ROM READY.');
@@ -240,8 +241,8 @@
     // Copy the font, background map, sprite patterns and HRAM DMA routine.
     copyBlock('font_tiles', 0x8010, 59 * 16);
     copyBlock('bg_map', 0x9800, 1024);
-    copyBlock('world_tiles', 0x83C0, 96);
-    copyBlock('actor_tiles', 0x8420, 64);
+    copyBlock('world_tiles', 0x83C0, GBM.Model.WORLD_TILE_COUNT * 16);
+    copyBlock('actor_tiles', 0x8460, 64);
     copyBlock('dma_routine', 0xFF80, 8);
 
     // Clear shadow OAM and OAM itself while the LCD is off.
@@ -271,7 +272,7 @@
       V.NOTE_Y, V.NOTE_Y + 1, V.NOTE_Y + 2,
       V.BASS_INDEX, V.LEVEL_INDEX, V.MOVE_DELAY, V.PLAYER_Y,
       V.START_X, V.START_Y, V.JUMP_LEFT, V.VERT_DELAY,
-      V.PREV_JUMP, V.ANIM_TICK, V.ANIM_FRAME
+      V.PREV_JUMP, V.ANIM_TICK, V.ANIM_FRAME, V.SLIDE_DIR
     ].forEach(function (addr) { sta(addr); });
 
     ldA(3);
@@ -401,6 +402,7 @@
     sta(V.PREV_JUMP);
     sta(V.ANIM_TICK);
     sta(V.ANIM_FRAME);
+    sta(V.SLIDE_DIR);
     ldA(3);
     sta(V.LIVES);
     ldA(0xFF);
@@ -442,6 +444,7 @@
     sta(V.JUMP_LEFT);
     code.xor_r(R.A);
     sta(V.VERT_DELAY);
+    sta(V.SLIDE_DIR);
     code.label('JumpEdgeHandled');
     ldA(1);
     sta(V.PREV_JUMP);
@@ -454,17 +457,61 @@
     // Horizontal steps.
     lda(V.MOVE_DELAY);
     code.and_r(R.A);
-    code.jp('HoriInput', 'z');
-    code.dec_a();
-    sta(V.MOVE_DELAY);
-    code.jp('HoriDone');
-    code.label('HoriInput');
+    code.jp('HoriBusy', 'nz');
+    // Ready to step: look at the block under the hero.
+    code.call('BelowHero');
+    code.ld_r_r(R.B, R.A); // B = tile below
+    code.cp_n(11); // ice
+    code.jp('HoriNotIce', 'nz');
+    lda(V.INPUT);
+    code.and_n(0x01);
+    code.jp('HoriIceLeft', 'z');
+    ldA(1);
+    sta(V.SLIDE_DIR);
+    code.jp('HoriChoose');
+    code.label('HoriIceLeft');
+    lda(V.INPUT);
+    code.and_n(0x02);
+    code.jp('HoriChoose', 'z');
+    ldA(2);
+    sta(V.SLIDE_DIR);
+    code.jp('HoriChoose');
+    code.label('HoriNotIce');
+    code.xor_r(R.A);
+    sta(V.SLIDE_DIR);
+    code.label('HoriChoose');
     lda(V.INPUT);
     code.and_n(0x01);
     code.jp('HoriRight', 'nz');
     lda(V.INPUT);
     code.and_n(0x02);
     code.jp('HoriLeft', 'nz');
+    // No direction held: slide one extra tile on ice, or ride a belt.
+    lda(V.SLIDE_DIR);
+    code.cp_n(1);
+    code.jp('HoriSlideRight', 'z');
+    code.cp_n(2);
+    code.jp('HoriSlideLeft', 'z');
+    code.ld_a_b();
+    code.cp_n(13); // belt right
+    code.jp('HoriRight', 'z');
+    code.cp_n(14); // belt left
+    code.jp('HoriLeft', 'z');
+    code.jp('HoriDone');
+
+    code.label('HoriSlideRight');
+    code.xor_r(R.A);
+    sta(V.SLIDE_DIR);
+    code.jp('HoriRight');
+
+    code.label('HoriSlideLeft');
+    code.xor_r(R.A);
+    sta(V.SLIDE_DIR);
+    code.jp('HoriLeft');
+
+    code.label('HoriBusy');
+    code.dec_a();
+    sta(V.MOVE_DELAY);
     code.jp('HoriDone');
 
     code.label('HoriRight');
@@ -481,6 +528,12 @@
     lda(V.PLAYER_X);
     code.inc_a();
     sta(V.PLAYER_X);
+    code.call('BelowHero');
+    code.cp_n(11);
+    code.jp('HoriRightMoved', 'nz');
+    ldA(1);
+    sta(V.SLIDE_DIR);
+    code.label('HoriRightMoved');
     code.jp('HoriMoved');
 
     code.label('HoriLeft');
@@ -497,6 +550,12 @@
     lda(V.PLAYER_X);
     code.dec_a();
     sta(V.PLAYER_X);
+    code.call('BelowHero');
+    code.cp_n(11);
+    code.jp('HoriLeftMoved', 'nz');
+    ldA(2);
+    sta(V.SLIDE_DIR);
+    code.label('HoriLeftMoved');
     code.jp('HoriMoved');
 
     code.label('HoriBlocked');
@@ -564,6 +623,7 @@
     code.jp('VertDone');
 
     code.label('VertGravity');
+    code.call('CheckCrumbleBelow');
     code.call('IsSupportBelow');
     code.jp('VertSupported', 'c');
     lda(V.PLAYER_Y);
@@ -648,11 +708,44 @@
     sta(V.VERT_DELAY);
     sta(V.MOVE_DELAY);
     sta(V.PREV_JUMP);
+    sta(V.SLIDE_DIR);
     code.ret();
 
     // ------------------------------------------------------------------
     // Tile classification helpers.
     // ------------------------------------------------------------------
+    // A = tile code directly below the hero (0 outside the map).
+    code.label('BelowHero');
+    lda(V.PLAYER_Y);
+    code.inc_a();
+    code.cp_n(GBM.Model.LEVEL_HEIGHT);
+    code.jp('BelowHeroNone', 'nc');
+    code.ld_b_a();
+    lda(V.PLAYER_X);
+    code.ld_c_a();
+    code.call('GetMapTile');
+    code.ret();
+    code.label('BelowHeroNone');
+    code.xor_r(R.A);
+    code.ret();
+
+    // Crumble blocks (12) break when the hero stands on them.
+    code.label('CheckCrumbleBelow');
+    lda(V.PLAYER_Y);
+    code.inc_a();
+    code.cp_n(GBM.Model.LEVEL_HEIGHT);
+    code.ret('nc');
+    code.ld_b_a();
+    lda(V.PLAYER_X);
+    code.ld_c_a();
+    code.call('GetMapTile');
+    code.cp_n(12);
+    code.ret('nz');
+    code.xor_r(R.A);
+    code.ld_hl_a();
+    code.call('ClearVramTile');
+    code.ret();
+
     code.label('IsSupportBelow');
     lda(V.PLAYER_Y);
     code.inc_a();
@@ -675,6 +768,11 @@
     code.jp('SupportYes', 'z');
     code.cp_n(3);
     code.jp('SupportYes', 'z');
+    code.cp_n(11);
+    code.jp('SupportNo', 'c');
+    code.cp_n(15);
+    code.jp('SupportYes', 'c');
+    code.label('SupportNo');
     code.and_r(R.A);
     code.ret();
     code.label('SupportYes');
@@ -686,6 +784,11 @@
     code.jp('SolidYes', 'z');
     code.cp_n(3);
     code.jp('SolidYes', 'z');
+    code.cp_n(11);
+    code.jp('SolidNo', 'c');
+    code.cp_n(15);
+    code.jp('SolidYes', 'c');
+    code.label('SolidNo');
     code.and_r(R.A);
     code.ret();
     code.label('SolidYes');
@@ -858,14 +961,14 @@
     code.ld_e_a();
     code.ld_r_n(R.D, 0);
     code.add_hl_rr(1);
-    code.ld_de_nn(0x9840);
+    code.ld_de_nn(0x9860);
     code.add_hl_rr(1);
     code.ld_hl_n(0);
     code.ret();
 
     // Copy 14 rows of 20 tiles from the WRAM shadow (HL) to BG rows 3..16.
     code.label('CopyLevelToVram');
-    code.ld_de_nn(0x9840);
+    code.ld_de_nn(0x9860);
     code.ld_r_n(R.B, 14);
     code.label('CopyLevelRow');
     code.push_bc();
@@ -873,11 +976,18 @@
     code.label('CopyLevelBytes');
     code.ld_a_hlplus();
     code.cp_n(1);
-    code.jr('CopyLevelZero', 'c');
+    code.jp('CopyLevelZero', 'c');
     code.cp_n(7);
-    code.jr('CopyLevelZero', 'nc');
-    code.add_a_n(59);
-    code.jr('CopyLevelTile');
+    code.jp('CopyLevelBlocks', 'nc');
+    code.add_a_n(59); // solid..exit -> tiles 60..65
+    code.jp('CopyLevelTile');
+    code.label('CopyLevelBlocks');
+    code.cp_n(11);
+    code.jp('CopyLevelZero', 'c');
+    code.cp_n(15);
+    code.jp('CopyLevelZero', 'nc');
+    code.add_a_n(55); // ice, crumble, belt right/left -> tiles 66..69
+    code.jp('CopyLevelTile');
     code.label('CopyLevelZero');
     code.xor_r(R.A);
     code.label('CopyLevelTile');
@@ -946,6 +1056,7 @@
     sta(V.JUMP_LEFT);
     sta(V.VERT_DELAY);
     sta(V.PREV_JUMP);
+    sta(V.SLIDE_DIR);
 
     // Load up to 8 enemy records for this level.
     lda(V.LEVEL_INDEX);
@@ -1301,7 +1412,7 @@
     code.ld_de_a();
     code.inc_de();
     lda(V.ANIM_FRAME);
-    code.add_a_n(66);
+    code.add_a_n(70);
     code.ld_de_a();
     code.inc_de();
     code.xor_r(R.A);
@@ -1315,7 +1426,7 @@
     code.inc_de();
     code.ld_de_a();
     code.inc_de();
-    ldA(66);
+    ldA(70);
     code.ld_de_a();
     code.inc_de();
     code.xor_r(R.A);
@@ -1350,7 +1461,7 @@
       code.ld_de_a();
       code.inc_de();
       lda(V.ANIM_FRAME);
-      code.add_a_n(68);
+      code.add_a_n(72);
       code.ld_de_a();
       code.inc_de();
       ldA(0x10); // OBP1
@@ -1363,7 +1474,7 @@
       code.inc_de();
       code.ld_de_a();
       code.inc_de();
-      ldA(68);
+      ldA(72);
       code.ld_de_a();
       code.inc_de();
       ldA(0x10);

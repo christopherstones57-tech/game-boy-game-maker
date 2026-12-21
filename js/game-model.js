@@ -32,7 +32,8 @@
 
   // Codes painted in the level editor.
   // 0 empty, 1 solid, 2 platform, 3 bouncy, 4 note, 5 hazard,
-  // 6 exit, 7 start, 8 walker, 9 flyer, 10 chaser.
+  // 6 exit, 7 start, 8 walker, 9 flyer, 10 chaser,
+  // 11 ice, 12 crumble, 13 belt right, 14 belt left.
   var LEVEL_BRUSHES = [
     { code: 0, label: 'Empty' },
     { code: 1, label: 'Solid' },
@@ -44,13 +45,17 @@
     { code: 7, label: 'Start' },
     { code: 8, label: 'Walker' },
     { code: 9, label: 'Flyer' },
-    { code: 10, label: 'Chaser' }
+    { code: 10, label: 'Chaser' },
+    { code: 11, label: 'Ice' },
+    { code: 12, label: 'Crumble' },
+    { code: 13, label: 'Belt right' },
+    { code: 14, label: 'Belt left' }
   ];
 
   // Level codes -> Game Boy BG tile index (0 = empty).
-  var LEVEL_BG_TILES = [0, 60, 61, 62, 63, 64, 65, 0, 0, 0, 0];
+  var LEVEL_BG_TILES = [0, 60, 61, 62, 63, 64, 65, 0, 0, 0, 0, 66, 67, 68, 69];
   var LEVEL_TILE_BASE = 60;
-  var WORLD_TILE_COUNT = 6; // solid, platform, bouncy, note, hazard, exit
+  var WORLD_TILE_COUNT = 10; // solid, platform, bouncy, note, hazard, exit, ice, crumble, belt right, belt left
   var ACTOR_TILE_COUNT = 4; // hero A, hero B, enemy A, enemy B
 
   var THEMES = {
@@ -146,6 +151,10 @@
     if (ch === 'W') return 8;
     if (ch === 'F') return 9;
     if (ch === 'C') return 10;
+    if (ch === 'I') return 11;
+    if (ch === 'X') return 12;
+    if (ch === '>') return 13;
+    if (ch === '<') return 14;
     return 0;
   }
 
@@ -197,20 +206,24 @@
     } else if (index === 1) {
       set(9, 12, 5); // hazard
       set(10, 4, 9); // flyer
+      set(11, 13, 11); // ice on the ground
     } else if (index === 2) {
       set(9, 12, 5);
       set(6, 12, 8);
       set(14, 12, 10); // chaser
+      set(15, 11, 12); // crumble platform
     } else if (index === 3) {
       set(6, 11, 3); // bouncy platform
       set(12, 12, 5);
       set(15, 10, 8); // walker on a platform
       set(10, 4, 9);
+      set(14, 11, 13); // belt right
     } else if (index === 4) {
       set(9, 9, 3); // bouncy platform
       set(7, 12, 5);
       set(14, 12, 10);
       set(10, 4, 9);
+      set(10, 9, 14); // belt left
     } else {
       set(6, 11, 3);
       set(15, 11, 3);
@@ -219,6 +232,8 @@
       set(16, 12, 10);
       set(15, 10, 8);
       set(10, 4, 9);
+      set(5, 11, 12); // crumble platform
+      set(8, 13, 11); // ice on the ground
     }
     return level;
   }
@@ -244,7 +259,7 @@
         }
         if (!isFinite(value)) value = 0;
         value = Math.round(value);
-        if (value < 0 || value > 10) value = 0;
+        if (value < 0 || value > 14) value = 0;
         row.push(value | 0);
       }
       out.push(row);
@@ -356,6 +371,46 @@
         [0, 0, 0, 1, 1, 0, 0, 0],
         [0, 0, 0, 1, 0, 0, 0, 0],
         [0, 0, 0, 0, 0, 0, 0, 0]
+      ],
+      ice: [
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 2, 2, 2, 2, 2, 2, 1],
+        [1, 2, 1, 2, 2, 1, 2, 1],
+        [1, 2, 2, 1, 1, 2, 2, 1],
+        [1, 2, 2, 1, 1, 2, 2, 1],
+        [1, 2, 1, 2, 2, 1, 2, 1],
+        [1, 2, 2, 2, 2, 2, 2, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1]
+      ],
+      crumble: [
+        [1, 1, 1, 1, 1, 1, 0, 0],
+        [1, 2, 2, 2, 2, 2, 1, 0],
+        [1, 2, 3, 3, 2, 2, 2, 1],
+        [1, 2, 2, 3, 3, 2, 2, 1],
+        [1, 2, 2, 2, 3, 3, 2, 1],
+        [1, 2, 2, 2, 2, 3, 2, 1],
+        [1, 2, 2, 2, 2, 2, 2, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1]
+      ],
+      beltR: [
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 2, 2, 2, 2, 2, 2, 1],
+        [1, 2, 3, 2, 2, 2, 2, 1],
+        [1, 2, 2, 3, 2, 2, 2, 1],
+        [1, 2, 2, 2, 3, 2, 2, 1],
+        [1, 2, 2, 3, 2, 2, 2, 1],
+        [1, 2, 3, 2, 2, 2, 2, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1]
+      ],
+      beltL: [
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 2, 2, 2, 2, 2, 2, 1],
+        [1, 2, 2, 2, 2, 3, 2, 1],
+        [1, 2, 2, 2, 3, 2, 2, 1],
+        [1, 2, 2, 3, 2, 2, 2, 1],
+        [1, 2, 2, 2, 3, 2, 2, 1],
+        [1, 2, 2, 2, 2, 3, 2, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1]
       ]
     };
   }
@@ -363,7 +418,7 @@
   function makeArt(rawArt) {
     var def = defaultArt();
     var out = {};
-    var names = ['hero0', 'hero1', 'enemy0', 'enemy1', 'solid', 'platform', 'bouncy', 'note', 'hazard', 'exit'];
+    var names = ['hero0', 'hero1', 'enemy0', 'enemy1', 'solid', 'platform', 'bouncy', 'note', 'hazard', 'exit', 'ice', 'crumble', 'beltR', 'beltL'];
     for (var i = 0; i < names.length; i++) {
       var name = names[i];
       out[name] = rawArt && rawArt[name] ? cloneGrid(rawArt[name]) : def[name];
@@ -386,7 +441,7 @@
 
   function makeWorldTiles(art) {
     var font = GBM.font;
-    var names = ['solid', 'platform', 'bouncy', 'note', 'hazard', 'exit'];
+    var names = ['solid', 'platform', 'bouncy', 'note', 'hazard', 'exit', 'ice', 'crumble', 'beltR', 'beltL'];
     var out = new Uint8Array(WORLD_TILE_COUNT * 16);
     for (var i = 0; i < names.length; i++) {
       out.set(font.pixelGridToTileBytes(invertGrid(art[names[i]])), i * 16);

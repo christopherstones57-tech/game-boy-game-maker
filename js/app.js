@@ -36,7 +36,11 @@
     { key: 'bouncy', label: 'Bouncy block' },
     { key: 'note', label: 'Note' },
     { key: 'hazard', label: 'Hazard' },
-    { key: 'exit', label: 'Exit door' }
+    { key: 'exit', label: 'Exit door' },
+    { key: 'ice', label: 'Ice block' },
+    { key: 'crumble', label: 'Crumble block' },
+    { key: 'beltR', label: 'Belt right' },
+    { key: 'beltL', label: 'Belt left' }
   ];
   var bgCanvas = null;
   var bgCtx = null;
@@ -91,7 +95,8 @@
       map: null,
       enemies: [],
       animTick: 0,
-      animFrame: 0
+      animFrame: 0,
+      slideDir: 0
     };
 
     cacheDom();
@@ -641,7 +646,7 @@
     dom.levelPalette.textContent = '';
     levelBrushButtons = [];
     var brushes = GBM.Model.LEVEL_BRUSHES;
-    var chips = ['·', '■', '▬', '▲', '★', '!', '→', 'P', 'W', 'F', 'C'];
+    var chips = ['·', '■', '▬', '▲', '★', '!', '→', 'P', 'W', 'F', 'C', '◇', '✕', '»', '«'];
     for (var b = 0; b < brushes.length; b++) {
       var brush = brushes[b];
       var btn = document.createElement('button');
@@ -790,6 +795,7 @@
         else if (code === 4) drawLevelTile(ctx, 63, x, y);
         else if (code === 5) drawLevelTile(ctx, 64, x, y);
         else if (code === 6) drawLevelTile(ctx, 65, x, y);
+        else if (code >= 11 && code <= 14) drawLevelTile(ctx, code + 55, x, y);
         else if (code === 7) drawStartCell(ctx, x * 16, y * 16);
         else if (code === 8) drawEnemyCell(ctx, x * 16, y * 16, 'W');
         else if (code === 9) drawEnemyCell(ctx, x * 16, y * 16, 'F');
@@ -1201,12 +1207,21 @@
     return out;
   }
 
+  var ICE_CODE = 11;
+  var CRUMBLE_CODE = 12;
+  var BELT_RIGHT_CODE = 13;
+  var BELT_LEFT_CODE = 14;
+
   function isSolidTile(code) {
-    return code === 1 || code === 3; // solid or bouncy block
+    return code === 1 || code === 3 || // solid or bouncy block
+      code === ICE_CODE || code === CRUMBLE_CODE ||
+      code === BELT_RIGHT_CODE || code === BELT_LEFT_CODE;
   }
 
   function isSupportTile(code) {
-    return code === 1 || code === 2 || code === 3; // solid, platform or bouncy
+    return code === 1 || code === 2 || code === 3 || // solid, platform or bouncy
+      code === ICE_CODE || code === CRUMBLE_CODE ||
+      code === BELT_RIGHT_CODE || code === BELT_LEFT_CODE;
   }
 
   function mapCodeAt(x, y) {
@@ -1245,6 +1260,7 @@
     game.prevUp = false;
     game.jumpQueued = false;
     game.animTick = 0;
+    game.slideDir = 0;
     bgDirty = true;
   }
 
@@ -1303,6 +1319,7 @@
     game.moveDelay = 0;
     game.prevJump = keys.jump;
     game.jumpQueued = false;
+    game.slideDir = 0;
   }
 
   function touchHeroTile() {
@@ -1384,6 +1401,7 @@
     if (jumpNow && grounded) {
       game.jumpLeft = 2;
       game.vertDelay = 0;
+      game.slideDir = 0;
     }
     game.prevJump = !!keys.jump;
     game.prevUp = !!keys.up;
@@ -1392,15 +1410,39 @@
     // Horizontal step.
     if (game.moveDelay > 0) {
       game.moveDelay--;
-    } else if (keys.left || keys.right) {
-      var hdir = keys.right ? 1 : -1;
-      var tx = game.heroX + hdir;
-      if (tx >= 0 && tx < GBM.Model.LEVEL_WIDTH && !isSolidTile(mapCodeAt(tx, game.heroY))) {
-        game.heroX = tx;
-        game.moveDelay = model.moveDelay;
-        if (touchHeroTile()) return;
-      } else {
-        game.moveDelay = model.moveDelay;
+    } else {
+      var hdir = keys.right ? 1 : (keys.left ? -1 : 0);
+      var foot = mapCodeAt(game.heroX, game.heroY + 1);
+      if (foot !== ICE_CODE) {
+        game.slideDir = 0;
+      } else if (hdir !== 0) {
+        game.slideDir = hdir; // ice remembers the last direction for a slide
+      }
+      var stepDir = hdir;
+      var sliding = false;
+      if (stepDir === 0) {
+        if (foot === ICE_CODE && game.slideDir !== 0) {
+          stepDir = game.slideDir;
+          sliding = true;
+        } else if (foot === BELT_RIGHT_CODE) {
+          stepDir = 1;
+        } else if (foot === BELT_LEFT_CODE) {
+          stepDir = -1;
+        }
+      }
+      if (stepDir !== 0) {
+        if (sliding) game.slideDir = 0;
+        var tx = game.heroX + stepDir;
+        if (tx >= 0 && tx < GBM.Model.LEVEL_WIDTH && !isSolidTile(mapCodeAt(tx, game.heroY))) {
+          game.heroX = tx;
+          game.moveDelay = model.moveDelay;
+          if (mapCodeAt(game.heroX, game.heroY + 1) === ICE_CODE) {
+            game.slideDir = stepDir; // stepping onto ice keeps the slide ready
+          }
+          if (touchHeroTile()) return;
+        } else {
+          game.moveDelay = model.moveDelay;
+        }
       }
     }
 
@@ -1423,6 +1465,11 @@
       }
     } else {
       var below = mapCodeAt(game.heroX, game.heroY + 1);
+      if (below === CRUMBLE_CODE) {
+        game.map[game.heroY + 1][game.heroX] = 0; // crumble block breaks underfoot
+        below = 0;
+        bgDirty = true;
+      }
       if (!isSupportTile(below)) {
         if (game.heroY < GBM.Model.LEVEL_HEIGHT - 1) {
           game.heroY++;
