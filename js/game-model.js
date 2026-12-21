@@ -40,7 +40,7 @@
   var JUMP_MAX = 4;
   var DEFAULT_JUMP_HEIGHT = 2;
 
-  var LEVEL_COUNT = 6;
+  var LEVEL_COUNT = 17;
   var LEVEL_WIDTH = 20;
   var LEVEL_HEIGHT = 14;
 
@@ -291,6 +291,22 @@
       set(5, 11, 12); // crumble platform
       set(8, 13, 11); // ice on the ground
       set(15, 5, 15); // game complete block above the top platform
+      if (index >= 6) {
+        // Later levels add the newer enemies and a few extra hazards.
+        var extra = (index - 6) % 4;
+        if (extra === 0) {
+          set(4, 12, 17); // sprinter
+        } else if (extra === 1) {
+          set(4, 6, 18); // hunter
+        } else if (extra === 2) {
+          set(12, 4, 16); // bouncer
+        } else {
+          set(4, 12, 17); // sprinter
+          set(12, 4, 16); // bouncer
+        }
+        if (index >= 10) set(9, 12, 5); // extra hazard
+        if (index >= 13) set(4, 4, 16); // extra bouncer
+      }
     }
     return level;
   }

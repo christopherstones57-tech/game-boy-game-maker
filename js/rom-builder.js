@@ -25,8 +25,8 @@
     world_tiles: 0x6960,
     actor_tiles: 0x6A20,
     level_maps: 0x6B00,
-    level_starts: 0x71C0,
-    level_enemies: 0x71D0
+    level_starts: 0x7E20,
+    level_enemies: 0x7E50
   };
 
   var LEVEL_MAP_STRIDE = 0x120;
@@ -122,9 +122,13 @@
     if (model.freqTable.length !== 32) throw new Error('The frequency table must hold 16 notes');
     if (model.bassTable.length !== 8) throw new Error('The bass note table must hold 4 notes');
     if (model.bassTriggerTable.length !== 16) throw new Error('The bass trigger table must hold 16 steps');
-    if (!model.levels || model.levels.length !== 6) throw new Error('The ROM needs six level maps');
-    if (model.levelStarts.length !== 12) throw new Error('Each level needs a start position');
-    if (model.levelEnemies.length !== 144) throw new Error('The enemy tables must hold 6 levels of 8 slots');
+    if (!model.levels || model.levels.length !== GBM.Model.LEVEL_COUNT) {
+      throw new Error('The ROM needs ' + GBM.Model.LEVEL_COUNT + ' level maps');
+    }
+    if (model.levelStarts.length !== GBM.Model.LEVEL_COUNT * 2) throw new Error('Each level needs a start position');
+    if (model.levelEnemies.length !== GBM.Model.LEVEL_COUNT * 8 * 3) {
+      throw new Error('The enemy tables must hold ' + GBM.Model.LEVEL_COUNT + ' levels of 8 slots');
+    }
     if (model.worldTiles.length !== GBM.Model.WORLD_TILE_COUNT * 16) throw new Error('The world tile set must hold eleven tiles');
     if (model.actorTiles.length !== GBM.Model.ACTOR_TILE_COUNT * 16) {
       throw new Error('The actor tile set must hold ' + GBM.Model.ACTOR_TILE_COUNT + ' frames');
@@ -173,7 +177,7 @@
     log.push('Theme: ' + model.theme.label + ' | BGP 0x' + hex2(model.theme.bgp) + ' | OBP 0x' + hex2(model.theme.obp));
     log.push('Entry point: 0x0100 -> 0x0150');
     log.push('Program: ' + codeLength + ' bytes at 0x0150-0x' + hex4(0x150 + codeLength - 1));
-    log.push('Data: 0x6000-0x725F (font, sprites, levels, tune, bass, rows, BG map)');
+    log.push('Data: 0x6000-0x7FE7 (font, sprites, levels, tune, bass, rows, BG map)');
     log.push('Levels: ' + levelSummary);
     log.push('Tune: 16 steps | ' + model.bpm + ' BPM | ' + stepFrames + ' frames/step');
     log.push('Bass: ' + bassNames + ' | ' + bassArmed + ' trigger steps');
@@ -1157,8 +1161,21 @@
     copyBlock('row1_level', 0x9820, 20);
     copyBlock('status_play', 0x9840, 20);
     lda(V.LEVEL_INDEX);
-    code.add_a_n(18);
-    sta(0x982C); // LEVEL n
+    code.inc_a(); // level number 1..LEVEL_COUNT
+    code.cp_n(10);
+    code.jp('LevelOneDigit', 'c');
+    code.sub_n(10); // ones digit 0..7
+    code.add_a_n(17); // tile 17 is '0'
+    sta(0x982D);
+    ldA(18); // '1' in the tens place
+    sta(0x982C);
+    code.jp('LevelNumberDone');
+    code.label('LevelOneDigit');
+    code.add_a_n(17); // 1 -> 18 ('1') ... 9 -> 26 ('9')
+    sta(0x982C);
+    ldA(1); // blank in the ones place
+    sta(0x982D);
+    code.label('LevelNumberDone');
     code.call('UpdateHudDigits');
 
     lda(V.LEVEL_INDEX);

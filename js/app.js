@@ -1323,7 +1323,7 @@
     lines.push('2. The 16-step tune loops, with the bass line on your lit trigger steps.');
     lines.push('3. Move with left/right; press A or START to jump. Collect notes for score and a bright noise blip.');
     lines.push('4. Avoid hazards and enemies: each hit costs one of 3 lives and returns you to Start with a lower blip.');
-    lines.push('5. Reach the Exit to load the next level, or touch a Game complete block to end the game with GAME COMPLETE. Clear all six levels to win; press A or START to replay.');
+    lines.push('5. Reach the Exit to load the next level, or touch a Game complete block to end the game with GAME COMPLETE. Clear all ' + GBM.Model.LEVEL_COUNT + ' levels to win; press A or START to replay.');
     lines.push('');
     lines.push('ROM CHECK');
     lines.push('1. Export the .gb and load it in a Game Boy emulator or flash cart.');
@@ -1807,7 +1807,14 @@
 
   function drawLevelRow1() {
     var row = model.row1Level.slice();
-    row[12] = tileIndexForDigit(game.levelIndex + 1);
+    var level = String(Math.max(1, game.levelIndex + 1));
+    if (level.length === 1) {
+      row[12] = tileIndexForDigit(level);
+      row[13] = 1; // blank
+    } else {
+      row[12] = tileIndexForDigit(level.charAt(0));
+      row[13] = tileIndexForDigit(level.charAt(1));
+    }
     return row;
   }
 
