@@ -21,79 +21,37 @@
   var DEFAULT_TUNE = [8, 0, 10, 12, 0, 10, 9, 0, 8, 10, 0, 12, 13, 0, 12, 0];
 
   var DIFFICULTY = {
-    chill: { key: 'chill', label: 'Chill', moveDelay: 10, blurb: 'Chill: the player takes a slower step across the map.' },
-    normal: { key: 'normal', label: 'Normal', moveDelay: 7, blurb: 'Normal: a steady step across the map.' },
-    rush: { key: 'rush', label: 'Rush', moveDelay: 5, blurb: 'Rush: the player steps quickly across the map.' }
+    chill: { key: 'chill', label: 'Chill', moveDelay: 6, blurb: 'Chill: slower footing across the platforms.' },
+    normal: { key: 'normal', label: 'Normal', moveDelay: 4, blurb: 'Normal: a steady step across the platforms.' },
+    rush: { key: 'rush', label: 'Rush', moveDelay: 3, blurb: 'Rush: quick footing across the platforms.' }
   };
 
-  var LEVEL_COUNT = 3;
+  var LEVEL_COUNT = 6;
   var LEVEL_WIDTH = 20;
   var LEVEL_HEIGHT = 14;
 
   // Codes painted in the level editor.
+  // 0 empty, 1 solid, 2 platform, 3 bouncy, 4 note, 5 hazard,
+  // 6 exit, 7 start, 8 walker, 9 flyer, 10 chaser.
   var LEVEL_BRUSHES = [
-    { code: 0, label: 'Floor' },
-    { code: 1, label: 'Wall' },
-    { code: 2, label: 'Note' },
-    { code: 3, label: 'Hazard' },
-    { code: 4, label: 'Exit' },
-    { code: 5, label: 'Start' }
+    { code: 0, label: 'Empty' },
+    { code: 1, label: 'Solid' },
+    { code: 2, label: 'Platform' },
+    { code: 3, label: 'Bounce' },
+    { code: 4, label: 'Note' },
+    { code: 5, label: 'Hazard' },
+    { code: 6, label: 'Exit' },
+    { code: 7, label: 'Start' },
+    { code: 8, label: 'Walker' },
+    { code: 9, label: 'Flyer' },
+    { code: 10, label: 'Chaser' }
   ];
 
-  // Level codes -> Game Boy BG tile index. Start renders as floor.
-  var LEVEL_BG_TILES = [0, 61, 60, 62, 63, 0];
+  // Level codes -> Game Boy BG tile index (0 = empty).
+  var LEVEL_BG_TILES = [0, 60, 61, 62, 63, 64, 65, 0, 0, 0, 0];
   var LEVEL_TILE_BASE = 60;
-
-  var DEFAULT_LEVEL_ROWS = [
-    [
-      '####################',
-      '#..................#',
-      '#...*..........*...#',
-      '#..................#',
-      '#....####....####..#',
-      '#..................#',
-      '#..*............*..#',
-      '#..................#',
-      '#....####....####..#',
-      '#..................#',
-      '#...*..........*...#',
-      '#..................#',
-      '#P................E#',
-      '####################'
-    ],
-    [
-      '####################',
-      '#..................#',
-      '#..*............*..#',
-      '#..................#',
-      '#....####....####..#',
-      '#..................#',
-      '#..^............^..#',
-      '#..................#',
-      '#....####....####..#',
-      '#..................#',
-      '#..*............*..#',
-      '#..................#',
-      '#P................E#',
-      '####################'
-    ],
-    [
-      '####################',
-      '#..................#',
-      '#..*............*..#',
-      '#..................#',
-      '#....####....####..#',
-      '#..................#',
-      '#..^............^..#',
-      '#..................#',
-      '#....####....####..#',
-      '#..................#',
-      '#..*............*..#',
-      '#..................#',
-      '#P.......#.......E.#',
-      '####################'
-    ]
-  ];
+  var WORLD_TILE_COUNT = 6; // solid, platform, bouncy, note, hazard, exit
+  var ACTOR_TILE_COUNT = 4; // hero A, hero B, enemy A, enemy B
 
   var THEMES = {
     midnight: {
@@ -179,10 +137,15 @@
 
   function levelCharToCode(ch) {
     if (ch === '#') return 1;
-    if (ch === '*') return 2;
-    if (ch === '^') return 3;
-    if (ch === 'E') return 4;
-    if (ch === 'P') return 5;
+    if (ch === '-') return 2;
+    if (ch === '=') return 3;
+    if (ch === '*') return 4;
+    if (ch === '^') return 5;
+    if (ch === 'E') return 6;
+    if (ch === 'P') return 7;
+    if (ch === 'W') return 8;
+    if (ch === 'F') return 9;
+    if (ch === 'C') return 10;
     return 0;
   }
 
@@ -199,11 +162,70 @@
     return out;
   }
 
+  function makeDefaultLevel(index) {
+    var level = [];
+    for (var y = 0; y < LEVEL_HEIGHT; y++) {
+      var row = [];
+      for (var x = 0; x < LEVEL_WIDTH; x++) row.push(0);
+      level.push(row);
+    }
+    function set(x, y, code) {
+      if (x >= 0 && x < LEVEL_WIDTH && y >= 0 && y < LEVEL_HEIGHT) level[y][x] = code;
+    }
+
+    // Ground.
+    for (var gx = 0; gx < LEVEL_WIDTH; gx++) set(gx, 13, 1);
+    // One-way platforms.
+    for (var p1 = 4; p1 <= 7; p1++) set(p1, 11, 2);
+    for (var p2 = 13; p2 <= 16; p2++) set(p2, 11, 2);
+    for (var p3 = 8; p3 <= 11; p3++) set(p3, 9, 2);
+    for (var p4 = 4; p4 <= 6; p4++) set(p4, 7, 2);
+    for (var p5 = 14; p5 <= 16; p5++) set(p5, 7, 2);
+
+    // Notes on the platforms.
+    set(5, 10, 4);
+    set(14, 10, 4);
+    set(9, 8, 4);
+    set(5, 6, 4);
+    set(15, 6, 4);
+
+    set(1, 12, 7); // start
+    set(18, 12, 6); // exit
+
+    if (index === 0) {
+      set(12, 12, 8); // walker on the ground
+    } else if (index === 1) {
+      set(9, 12, 5); // hazard
+      set(10, 4, 9); // flyer
+    } else if (index === 2) {
+      set(9, 12, 5);
+      set(6, 12, 8);
+      set(14, 12, 10); // chaser
+    } else if (index === 3) {
+      set(6, 11, 3); // bouncy platform
+      set(12, 12, 5);
+      set(15, 10, 8); // walker on a platform
+      set(10, 4, 9);
+    } else if (index === 4) {
+      set(9, 9, 3); // bouncy platform
+      set(7, 12, 5);
+      set(14, 12, 10);
+      set(10, 4, 9);
+    } else {
+      set(6, 11, 3);
+      set(15, 11, 3);
+      set(7, 12, 5);
+      set(12, 12, 5);
+      set(16, 12, 10);
+      set(15, 10, 8);
+      set(10, 4, 9);
+    }
+    return level;
+  }
+
   function defaultLevels() {
     var out = [];
-    for (var i = 0; i < DEFAULT_LEVEL_ROWS.length; i++) {
-      out.push(parseLevelRows(DEFAULT_LEVEL_ROWS[i]));
-    }
+    for (var i = 0; i < LEVEL_COUNT; i++) out.push(makeDefaultLevel(i));
     return out;
   }
 
@@ -222,7 +244,7 @@
         }
         if (!isFinite(value)) value = 0;
         value = Math.round(value);
-        if (value < 0 || value > 5) value = 0;
+        if (value < 0 || value > 10) value = 0;
         row.push(value | 0);
       }
       out.push(row);
@@ -245,62 +267,140 @@
   function findLevelStart(level) {
     for (var y = 0; y < LEVEL_HEIGHT; y++) {
       for (var x = 0; x < LEVEL_WIDTH; x++) {
-        if (level[y][x] === 5) return { x: x, y: y };
+        if (level[y][x] === 7) return { x: x, y: y };
       }
     }
     return { x: 1, y: 12 };
   }
 
-  function makeLevelTileData(noteGrid) {
-    var noteBg = [];
+  function defaultArt() {
+    return {
+      hero0: defaultPlayerGrid(),
+      hero1: [
+        [0, 0, 0, 0, 0, 0, 0, 0],
+        [0, 1, 0, 0, 0, 0, 1, 0],
+        [0, 1, 2, 2, 2, 2, 1, 0],
+        [0, 1, 2, 3, 3, 2, 1, 0],
+        [1, 2, 2, 2, 2, 2, 2, 1],
+        [1, 2, 2, 1, 1, 2, 2, 1],
+        [0, 1, 2, 2, 2, 2, 1, 0],
+        [0, 1, 1, 0, 0, 1, 1, 0]
+      ],
+      enemy0: [
+        [0, 1, 0, 0, 0, 0, 1, 0],
+        [0, 1, 1, 0, 0, 1, 1, 0],
+        [0, 1, 2, 2, 2, 2, 1, 0],
+        [1, 2, 3, 3, 3, 3, 2, 1],
+        [1, 2, 2, 3, 3, 2, 2, 1],
+        [0, 1, 2, 2, 2, 2, 1, 0],
+        [0, 0, 1, 1, 1, 1, 0, 0],
+        [0, 0, 0, 0, 0, 0, 0, 0]
+      ],
+      enemy1: [
+        [1, 1, 1, 0, 0, 1, 1, 1],
+        [0, 1, 1, 0, 0, 1, 1, 0],
+        [0, 1, 2, 2, 2, 2, 1, 0],
+        [0, 2, 3, 3, 3, 3, 2, 0],
+        [1, 2, 2, 3, 3, 2, 2, 1],
+        [0, 1, 2, 2, 2, 2, 1, 0],
+        [1, 0, 1, 1, 1, 1, 0, 1],
+        [0, 0, 0, 0, 0, 0, 0, 0]
+      ],
+      solid: [
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 2, 2, 2, 2, 2, 2, 1],
+        [1, 2, 3, 3, 3, 3, 2, 1],
+        [1, 2, 2, 2, 2, 2, 2, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 2, 2, 2, 2, 2, 2, 1],
+        [1, 2, 2, 2, 2, 2, 2, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1]
+      ],
+      platform: [
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [2, 2, 2, 2, 2, 2, 2, 2],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [0, 0, 0, 0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0, 0, 0]
+      ],
+      bouncy: [
+        [0, 0, 1, 1, 1, 1, 0, 0],
+        [0, 1, 2, 2, 2, 2, 1, 0],
+        [1, 2, 3, 2, 2, 3, 2, 1],
+        [1, 2, 2, 2, 2, 2, 2, 1],
+        [0, 1, 2, 2, 2, 2, 1, 0],
+        [0, 0, 1, 1, 1, 1, 0, 0],
+        [0, 0, 0, 0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0, 0, 0]
+      ],
+      note: defaultNoteGrid(),
+      hazard: [
+        [0, 0, 0, 0, 1, 0, 0, 0],
+        [0, 0, 0, 1, 1, 1, 0, 0],
+        [0, 0, 1, 1, 2, 1, 1, 0],
+        [0, 1, 1, 2, 2, 2, 1, 1],
+        [1, 1, 2, 2, 2, 2, 2, 1],
+        [1, 2, 2, 2, 2, 2, 2, 2],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [0, 0, 0, 0, 0, 0, 0, 0]
+      ],
+      exit: [
+        [0, 0, 0, 0, 0, 0, 0, 0],
+        [0, 0, 0, 1, 0, 0, 0, 0],
+        [0, 0, 0, 1, 1, 0, 0, 0],
+        [1, 1, 1, 1, 1, 1, 1, 0],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [0, 0, 0, 1, 1, 0, 0, 0],
+        [0, 0, 0, 1, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0, 0, 0]
+      ]
+    };
+  }
+
+  function makeArt(rawArt) {
+    var def = defaultArt();
+    var out = {};
+    var names = ['hero0', 'hero1', 'enemy0', 'enemy1', 'solid', 'platform', 'bouncy', 'note', 'hazard', 'exit'];
+    for (var i = 0; i < names.length; i++) {
+      var name = names[i];
+      out[name] = rawArt && rawArt[name] ? cloneGrid(rawArt[name]) : def[name];
+    }
+    return out;
+  }
+
+  function invertGrid(grid) {
+    var out = [];
     for (var y = 0; y < 8; y++) {
       var row = [];
       for (var x = 0; x < 8; x++) {
-        var ink = noteGrid[y][x] | 0;
+        var ink = grid[y][x] | 0;
         row.push(ink ? 4 - ink : 0);
       }
-      noteBg.push(row);
+      out.push(row);
     }
+    return out;
+  }
 
-    var wallGrid = [
-      [3, 3, 3, 3, 3, 3, 3, 3],
-      [3, 2, 2, 2, 2, 2, 2, 3],
-      [3, 2, 2, 2, 2, 2, 2, 3],
-      [3, 2, 2, 2, 2, 2, 2, 3],
-      [3, 3, 3, 3, 3, 3, 3, 3],
-      [3, 2, 2, 2, 2, 2, 2, 3],
-      [3, 2, 2, 2, 2, 2, 2, 3],
-      [3, 3, 3, 3, 3, 3, 3, 3]
-    ];
-
-    var hazardGrid = [
-      [3, 3, 3, 3, 3, 3, 3, 3],
-      [3, 2, 2, 2, 2, 2, 2, 3],
-      [3, 2, 3, 2, 2, 3, 2, 3],
-      [3, 2, 2, 3, 3, 2, 2, 3],
-      [3, 2, 2, 3, 3, 2, 2, 3],
-      [3, 2, 3, 2, 2, 3, 2, 3],
-      [3, 2, 2, 2, 2, 2, 2, 3],
-      [3, 3, 3, 3, 3, 3, 3, 3]
-    ];
-
-    var exitGrid = [
-      [0, 0, 0, 0, 0, 0, 0, 0],
-      [0, 0, 0, 3, 0, 0, 0, 0],
-      [0, 0, 0, 3, 3, 0, 0, 0],
-      [3, 3, 3, 3, 3, 3, 3, 0],
-      [3, 3, 3, 3, 3, 3, 3, 3],
-      [0, 0, 0, 3, 3, 0, 0, 0],
-      [0, 0, 0, 3, 0, 0, 0, 0],
-      [0, 0, 0, 0, 0, 0, 0, 0]
-    ];
-
+  function makeWorldTiles(art) {
     var font = GBM.font;
-    var out = new Uint8Array(64);
-    out.set(font.pixelGridToTileBytes(noteBg), 0);
-    out.set(font.pixelGridToTileBytes(wallGrid), 16);
-    out.set(font.pixelGridToTileBytes(hazardGrid), 32);
-    out.set(font.pixelGridToTileBytes(exitGrid), 48);
+    var names = ['solid', 'platform', 'bouncy', 'note', 'hazard', 'exit'];
+    var out = new Uint8Array(WORLD_TILE_COUNT * 16);
+    for (var i = 0; i < names.length; i++) {
+      out.set(font.pixelGridToTileBytes(invertGrid(art[names[i]])), i * 16);
+    }
+    return out;
+  }
+
+  function makeActorTiles(art) {
+    var font = GBM.font;
+    var names = ['hero0', 'hero1', 'enemy0', 'enemy1'];
+    var out = new Uint8Array(ACTOR_TILE_COUNT * 16);
+    for (var i = 0; i < names.length; i++) {
+      out.set(font.pixelGridToTileBytes(art[names[i]]), i * 16);
+    }
     return out;
   }
 
@@ -374,8 +474,11 @@
       bassTriggers.push(clampInt(sourceBassTriggers[bt], 0, 1, DEFAULT_BASS_TRIGGERS[bt]) ? 1 : 0);
     }
 
-    var playerGrid = raw.playerGrid ? cloneGrid(raw.playerGrid) : defaultPlayerGrid();
-    var noteGrid = raw.noteGrid ? cloneGrid(raw.noteGrid) : defaultNoteGrid();
+    var sourceArt = raw.art || null;
+    if (!sourceArt && (raw.playerGrid || raw.noteGrid)) {
+      sourceArt = { hero0: raw.playerGrid, note: raw.noteGrid };
+    }
+    var art = makeArt(sourceArt);
 
     var sourceLevels = raw.levels && raw.levels.length ? raw.levels : [];
     var fallbackLevels = defaultLevels();
@@ -387,15 +490,31 @@
     var levelBgMaps = [];
     var levelStartPoints = [];
     var levelStarts = new Uint8Array(LEVEL_COUNT * 2);
+    var levelEnemies = new Uint8Array(LEVEL_COUNT * 8 * 3);
     for (var lm = 0; lm < LEVEL_COUNT; lm++) {
       levelBgMaps.push(makeLevelBgMap(levels[lm]));
       var startPoint = findLevelStart(levels[lm]);
       levelStartPoints.push(startPoint);
       levelStarts[lm * 2] = startPoint.x;
       levelStarts[lm * 2 + 1] = startPoint.y;
+
+      var slot = 0;
+      for (var ey = 0; ey < LEVEL_HEIGHT; ey++) {
+        for (var ex = 0; ex < LEVEL_WIDTH; ex++) {
+          var ecode = levels[lm][ey][ex];
+          if (ecode >= 8 && ecode <= 10 && slot < 8) {
+            var ebase = lm * 24 + slot * 3;
+            levelEnemies[ebase] = ecode - 7; // 1 walker, 2 flyer, 3 chaser
+            levelEnemies[ebase + 1] = ex;
+            levelEnemies[ebase + 2] = ey;
+            slot++;
+          }
+        }
+      }
     }
 
-    var levelTiles = makeLevelTileData(noteGrid);
+    var worldTiles = makeWorldTiles(art);
+    var actorTiles = makeActorTiles(art);
 
     // The font occupies tiles 1..59. Font tiles start at VRAM 0x8010 (tile 1).
     var fontTiles = new Uint8Array(font.TILE_COUNT * 16);
@@ -406,12 +525,12 @@
 
     var statusTitle = font.rowTiles('PRESS START', 'center', 20);
     var statusPlay = font.rowTiles('SCORE 000 LIVES 3', 'left', 20);
-    var row1Title = font.rowTiles('COLLECT THE NOTES', 'center', 20);
+    var row1Title = font.rowTiles('REACH THE EXIT', 'center', 20);
     var row1Level = font.rowTiles('LEVEL 1', 'center', 20);
     var row1Win = font.rowTiles('ALL CLEAR  SCORE 000', 'left', 20);
     var row1Over = font.rowTiles('GAME OVER  SCORE 000', 'left', 20);
     var row2Over = font.rowTiles('PRESS A TO REPLAY', 'center', 20);
-    var controlsRow = font.rowTiles('D-PAD: MOVE TO EXIT', 'center', 20);
+    var controlsRow = font.rowTiles('D-PAD MOVE  A: JUMP', 'center', 20);
     var titleRow = font.rowTiles(safeTitle, 'center', 20);
 
     // Full 20x18 background layout, stored in 32-column BG map rows.
@@ -441,15 +560,19 @@
       bassNotes: bassNotes,
       bassTriggers: bassTriggers,
       noteNames: NOTE_NAMES,
-      playerGrid: playerGrid,
-      noteGrid: noteGrid,
+      art: art,
+      playerGrid: art.hero0,
+      noteGrid: art.note,
       levels: levels,
       levelBgMaps: levelBgMaps,
       levelStartPoints: levelStartPoints,
       levelStarts: levelStarts,
-      levelTiles: levelTiles,
-      playerTileBytes: font.pixelGridToTileBytes(playerGrid),
-      noteTileBytes: font.pixelGridToTileBytes(noteGrid),
+      levelEnemies: levelEnemies,
+      worldTiles: worldTiles,
+      actorTiles: actorTiles,
+      levelTiles: worldTiles,
+      playerTileBytes: font.pixelGridToTileBytes(art.hero0),
+      noteTileBytes: font.pixelGridToTileBytes(art.note),
       fontTiles: fontTiles,
       freqTable: makeFreqTable(),
       bassTable: makeBassTable(bassNotes),
@@ -498,6 +621,9 @@
     LEVEL_BRUSHES: LEVEL_BRUSHES,
     LEVEL_BG_TILES: LEVEL_BG_TILES,
     LEVEL_TILE_BASE: LEVEL_TILE_BASE,
+    WORLD_TILE_COUNT: WORLD_TILE_COUNT,
+    ACTOR_TILE_COUNT: ACTOR_TILE_COUNT,
+    defaultArt: defaultArt,
     defaultLevels: defaultLevels,
     normalizeLevel: normalizeLevel,
     defaultPlayerGrid: defaultPlayerGrid,

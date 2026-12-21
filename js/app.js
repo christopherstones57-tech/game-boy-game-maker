@@ -12,7 +12,7 @@
   var audioEnabled = false;
   var audioSupported = true;
   var audioUserDisabled = false;
-  var keys = { left: false, right: false, up: false, down: false };
+  var keys = { left: false, right: false, up: false, down: false, jump: false };
   var game = null;
   var buildState = { result: null, error: null };
   var buildTimer = null;
@@ -25,8 +25,19 @@
   var levelTabButtons = [];
   var levelBrushButtons = [];
   var tileCanvasCache = Object.create(null);
-  var playerCells = [];
-  var noteCells = [];
+  var artCells = [];
+  var ART_ASSETS = [
+    { key: 'hero0', label: 'Hero frame A' },
+    { key: 'hero1', label: 'Hero frame B' },
+    { key: 'enemy0', label: 'Enemy frame A' },
+    { key: 'enemy1', label: 'Enemy frame B' },
+    { key: 'solid', label: 'Solid block' },
+    { key: 'platform', label: 'Platform block' },
+    { key: 'bouncy', label: 'Bouncy block' },
+    { key: 'note', label: 'Note' },
+    { key: 'hazard', label: 'Hazard' },
+    { key: 'exit', label: 'Exit door' }
+  ];
   var bgCanvas = null;
   var bgCtx = null;
   var bgDirty = true;
@@ -57,22 +68,30 @@
       levels: GBM.Model.defaultLevels(),
       levelIndex: 0,
       levelBrush: 1,
-      playerGrid: GBM.Model.defaultPlayerGrid(),
-      noteGrid: GBM.Model.defaultNoteGrid()
+      art: GBM.Model.defaultArt(),
+      artAsset: 'hero0'
     };
 
     game = {
       mode: 'title',
       win: false,
       levelIndex: 0,
-      playerX: 1,
-      playerY: 12,
+      heroX: 1,
+      heroY: 12,
       startX: 1,
       startY: 12,
+      jumpLeft: 0,
+      vertDelay: 3,
       moveDelay: 0,
+      prevJump: false,
+      prevUp: false,
+      jumpQueued: false,
       score: 0,
       lives: 3,
-      map: null
+      map: null,
+      enemies: [],
+      animTick: 0,
+      animFrame: 0
     };
 
     cacheDom();
@@ -82,9 +101,7 @@
     buildNotePalette();
     buildTuneGrid();
     buildBassEditor();
-    buildSpriteGrid(dom.playerGrid, true);
-    buildSpriteGrid(dom.noteGrid, false);
-    renderSpriteCells();
+    buildArtEditor();
 
     dom.titleInput.value = state.title;
     dom.tempoInput.value = String(state.bpm);
@@ -138,8 +155,9 @@
     dom.tunePlayBtn = $('tunePlayBtn');
     dom.tuneClearBtn = $('tuneClearBtn');
     dom.tuneResetBtn = $('tuneResetBtn');
-    dom.playerGrid = $('playerGrid');
-    dom.noteGrid = $('noteGrid');
+    dom.artAsset = $('artAsset');
+    dom.artGrid = $('artGrid');
+    dom.artKindLabel = $('artKindLabel');
     dom.resetArtBtn = $('resetArtBtn');
     dom.previewCanvas = $('previewCanvas');
     dom.canvasOverlay = $('canvasOverlay');
@@ -205,8 +223,7 @@
       bassNotes: state.bassNotes,
       bassTriggers: state.bassTriggers,
       levels: state.levels,
-      playerGrid: state.playerGrid,
-      noteGrid: state.noteGrid
+      art: state.art
     };
   }
 
@@ -305,11 +322,10 @@
     });
 
     dom.resetArtBtn.addEventListener('click', function () {
-      state.playerGrid = GBM.Model.defaultPlayerGrid();
-      state.noteGrid = GBM.Model.defaultNoteGrid();
-      renderSpriteCells();
+      state.art = GBM.Model.defaultArt();
+      renderArtGrid();
       refreshModel();
-      toast('Sprite art reset.');
+      toast('Graphics reset to their defaults.');
     });
 
     dom.exportBtn.addEventListener('click', exportRom);
@@ -347,6 +363,19 @@
     bindHold(dom.leftBtn, 'left');
     bindHold(dom.rightBtn, 'right');
 
+    dom.startBtn.addEventListener('pointerdown', function () {
+      keys.jump = true;
+      dom.startBtn.classList.add('held');
+      if (game.mode === 'playing') game.jumpQueued = true;
+    });
+    var releaseStart = function () {
+      keys.jump = false;
+      dom.startBtn.classList.remove('held');
+    };
+    dom.startBtn.addEventListener('pointerup', releaseStart);
+    dom.startBtn.addEventListener('pointercancel', releaseStart);
+    dom.startBtn.addEventListener('lostpointercapture', releaseStart);
+
     dom.startBtn.addEventListener('click', function () {
       if (game.mode !== 'playing') startGame();
     });
@@ -362,10 +391,12 @@
       keys.right = false;
       keys.up = false;
       keys.down = false;
+      keys.jump = false;
       dom.upBtn.classList.remove('held');
       dom.downBtn.classList.remove('held');
       dom.leftBtn.classList.remove('held');
       dom.rightBtn.classList.remove('held');
+      dom.startBtn.classList.remove('held');
     });
   }
 
@@ -573,11 +604,11 @@
     ctx.imageSmoothingEnabled = false;
     var base = GBM.Model.LEVEL_TILE_BASE;
     var offset = (tileIndex - base) * 16;
-    if (offset >= 0 && offset + 16 <= model.levelTiles.length) {
+    if (offset >= 0 && offset + 16 <= model.worldTiles.length) {
       var shades = model.theme.bgShades;
       for (var y = 0; y < 8; y++) {
-        var lo = model.levelTiles[offset + y * 2];
-        var hi = model.levelTiles[offset + y * 2 + 1];
+        var lo = model.worldTiles[offset + y * 2];
+        var hi = model.worldTiles[offset + y * 2 + 1];
         for (var x = 0; x < 8; x++) {
           var bit = 1 << (7 - x);
           var value = (lo & bit ? 1 : 0) | (hi & bit ? 2 : 0);
@@ -600,7 +631,8 @@
       tab.type = 'button';
       tab.className = 'level-tab';
       tab.setAttribute('role', 'tab');
-      tab.textContent = 'LEVEL ' + (i + 1);
+      tab.textContent = 'L' + (i + 1);
+      tab.setAttribute('aria-label', 'Level ' + (i + 1));
       bindLevelTab(tab, i);
       dom.levelTabs.appendChild(tab);
       levelTabButtons.push(tab);
@@ -609,7 +641,7 @@
     dom.levelPalette.textContent = '';
     levelBrushButtons = [];
     var brushes = GBM.Model.LEVEL_BRUSHES;
-    var chips = ['·', '■', '★', '!', '→', 'P'];
+    var chips = ['·', '■', '▬', '▲', '★', '!', '→', 'P', 'W', 'F', 'C'];
     for (var b = 0; b < brushes.length; b++) {
       var brush = brushes[b];
       var btn = document.createElement('button');
@@ -699,10 +731,10 @@
     if (!level) return;
     var code = state.levelBrush;
     if (level[row][col] === code) return;
-    if (code === 5) {
+    if (code === 7) {
       for (var yy = 0; yy < GBM.Model.LEVEL_HEIGHT; yy++) {
         for (var xx = 0; xx < GBM.Model.LEVEL_WIDTH; xx++) {
-          if (level[yy][xx] === 5) level[yy][xx] = 0;
+          if (level[yy][xx] === 7) level[yy][xx] = 0;
         }
       }
     }
@@ -716,7 +748,7 @@
     var shades = model.theme.spriteShades;
     for (var py = 0; py < 8; py++) {
       for (var px = 0; px < 8; px++) {
-        var value = model.playerGrid[py][px] | 0;
+        var value = model.art.hero0[py][px] | 0;
         if (!value) continue;
         ctx.fillStyle = shades[value] || shades[3];
         ctx.fillRect(x + px * 2, y + py * 2, 2, 2);
@@ -742,19 +774,26 @@
     var hazards = 0;
     var starts = 0;
     var exits = 0;
+    var enemies = 0;
     for (var y = 0; y < GBM.Model.LEVEL_HEIGHT; y++) {
       for (var x = 0; x < GBM.Model.LEVEL_WIDTH; x++) {
         var code = level[y][x] | 0;
-        if (code === 2) notes++;
-        else if (code === 3) hazards++;
-        else if (code === 4) exits++;
-        else if (code === 5) starts++;
+        if (code === 4) notes++;
+        else if (code === 5) hazards++;
+        else if (code === 6) exits++;
+        else if (code === 7) starts++;
+        else if (code >= 8 && code <= 10) enemies++;
 
-        if (code === 1) drawLevelTile(ctx, 61, x, y);
-        else if (code === 2) drawLevelTile(ctx, 60, x, y);
+        if (code === 1) drawLevelTile(ctx, 60, x, y);
+        else if (code === 2) drawLevelTile(ctx, 61, x, y);
         else if (code === 3) drawLevelTile(ctx, 62, x, y);
         else if (code === 4) drawLevelTile(ctx, 63, x, y);
-        else if (code === 5) drawStartCell(ctx, x * 16, y * 16);
+        else if (code === 5) drawLevelTile(ctx, 64, x, y);
+        else if (code === 6) drawLevelTile(ctx, 65, x, y);
+        else if (code === 7) drawStartCell(ctx, x * 16, y * 16);
+        else if (code === 8) drawEnemyCell(ctx, x * 16, y * 16, 'W');
+        else if (code === 9) drawEnemyCell(ctx, x * 16, y * 16, 'F');
+        else if (code === 10) drawEnemyCell(ctx, x * 16, y * 16, 'C');
       }
     }
 
@@ -783,7 +822,7 @@
     } else if (missingExit) {
       status = 'Level ' + (state.levelIndex + 1) + ': no Exit tile — paint one so the level can be finished.';
     } else {
-      status = 'Level ' + (state.levelIndex + 1) + ': ' + notes + ' notes · ' + hazards + ' hazards. Start and Exit ready.';
+      status = 'Level ' + (state.levelIndex + 1) + ': ' + notes + ' notes · ' + hazards + ' hazards · ' + enemies + ' enemies. Start and Exit ready.';
     }
     dom.levelStatus.textContent = status;
     dom.levelStatus.classList.toggle('warn', missingStart || missingExit);
@@ -794,48 +833,98 @@
     ctx.drawImage(tile, 0, 0, 8, 8, col * 16, row * 16, 16, 16);
   }
 
-  function buildSpriteGrid(container, isPlayer) {
-    container.textContent = '';
-    var cells = [];
-    for (var i = 0; i < 64; i++) {
+  function drawEnemyCell(ctx, x, y, letter) {
+    var grid = model.art.enemy0;
+    var shades = model.theme.spriteShades;
+    ctx.fillStyle = 'rgba(255, 184, 77, 0.1)';
+    ctx.fillRect(x, y, 16, 16);
+    for (var py = 0; py < 8; py++) {
+      for (var px = 0; px < 8; px++) {
+        var value = grid[py][px] | 0;
+        if (!value) continue;
+        ctx.fillStyle = shades[value] || shades[3];
+        ctx.fillRect(x + px * 2, y + py * 2, 2, 2);
+      }
+    }
+    ctx.fillStyle = 'rgba(12, 16, 10, 0.86)';
+    ctx.fillRect(x + 9, y + 8, 7, 8);
+    ctx.fillStyle = model.theme.fg;
+    ctx.font = 'bold 8px ui-monospace, monospace';
+    ctx.textBaseline = 'top';
+    ctx.fillText(letter, x + 10, y + 8);
+  }
+
+  function buildArtEditor() {
+    dom.artAsset.textContent = '';
+    for (var i = 0; i < ART_ASSETS.length; i++) {
+      var option = document.createElement('option');
+      option.value = ART_ASSETS[i].key;
+      option.textContent = ART_ASSETS[i].label;
+      dom.artAsset.appendChild(option);
+    }
+    dom.artAsset.value = state.artAsset;
+
+    dom.artGrid.textContent = '';
+    artCells = [];
+    for (var p = 0; p < 64; p++) {
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'pixel-cell';
-      btn.dataset.index = String(i);
-      container.appendChild(btn);
-      cells.push(btn);
+      btn.dataset.index = String(p);
+      dom.artGrid.appendChild(btn);
+      artCells.push(btn);
     }
-    if (isPlayer) playerCells = cells;
-    else noteCells = cells;
 
-    container.addEventListener('click', function (event) {
+    dom.artAsset.addEventListener('change', function () {
+      state.artAsset = dom.artAsset.value;
+      renderArtGrid();
+    });
+
+    dom.artGrid.addEventListener('click', function (event) {
       if (!event.target || !event.target.closest) return;
       var cell = event.target.closest('.pixel-cell');
       if (!cell) return;
       var index = Number(cell.dataset.index);
-      var grid = isPlayer ? state.playerGrid : state.noteGrid;
+      var grid = currentArtGrid();
+      if (!grid) return;
       var row = Math.floor(index / 8);
       var col = index % 8;
       grid[row][col] = (grid[row][col] + 1) & 3;
-      updateSpriteCell(cell, grid[row][col], index);
+      updateArtCell(cell, grid[row][col], index);
       refreshModel();
     });
+
+    renderArtGrid();
   }
 
-  function updateSpriteCell(cell, value, index) {
+  function currentArtGrid() {
+    return state.art && state.art[state.artAsset] ? state.art[state.artAsset] : null;
+  }
+
+  function artAssetLabel(key) {
+    for (var i = 0; i < ART_ASSETS.length; i++) {
+      if (ART_ASSETS[i].key === key) return ART_ASSETS[i].label;
+    }
+    return 'Tile';
+  }
+
+  function updateArtCell(cell, value, index) {
     var row = Math.floor(index / 8) + 1;
     var col = index % 8 + 1;
-    var names = ['transparent', 'ink 1', 'ink 2', 'ink 3'];
+    var names = ['transparent', 'primary ink', 'mid ink', 'detail ink'];
     cell.dataset.ink = String(value);
     cell.setAttribute('aria-label', 'Pixel row ' + row + ', column ' + col + ': ' + names[value]);
   }
 
-  function renderSpriteCells() {
+  function renderArtGrid() {
+    var grid = currentArtGrid();
+    if (!grid) return;
+    dom.artKindLabel.textContent = artAssetLabel(state.artAsset);
     for (var i = 0; i < 64; i++) {
+      if (!artCells[i]) continue;
       var row = Math.floor(i / 8);
       var col = i % 8;
-      if (playerCells[i]) updateSpriteCell(playerCells[i], state.playerGrid[row][col], i);
-      if (noteCells[i]) updateSpriteCell(noteCells[i], state.noteGrid[row][col], i);
+      updateArtCell(artCells[i], grid[row][col], i);
     }
   }
 
@@ -980,10 +1069,10 @@
       for (var y = 0; y < GBM.Model.LEVEL_HEIGHT; y++) {
         for (var x = 0; x < GBM.Model.LEVEL_WIDTH; x++) {
           var code = level[y][x];
-          if (code === 2) notes++;
-          else if (code === 3) hazards++;
-          else if (code === 4) exits++;
-          else if (code === 5) starts++;
+          if (code === 4) notes++;
+          else if (code === 5) hazards++;
+          else if (code === 6) exits++;
+          else if (code === 7) starts++;
         }
       }
       return 'L' + (index + 1) + ' (' + notes + ' notes, ' + hazards + ' hazards, ' + starts + ' start, ' + exits + ' exit)';
@@ -992,15 +1081,15 @@
     lines.push('BROWSER CHECK');
     lines.push('1. In the live preview, press START / A. Sound unlocks on that tap.');
     lines.push('2. The 16-step tune loops, with the bass line on your lit trigger steps.');
-    lines.push('3. Move with the D-pad or arrow keys. Collect notes for score and a bright noise blip.');
-    lines.push('4. Avoid hazards: each hit costs one of 3 lives and returns you to Start with a lower blip.');
-    lines.push('5. Reach the Exit to load the next level. Clear all three levels to win; press A or START to replay.');
+    lines.push('3. Move with left/right; press A or START to jump. Collect notes for score and a bright noise blip.');
+    lines.push('4. Avoid hazards and enemies: each hit costs one of 3 lives and returns you to Start with a lower blip.');
+    lines.push('5. Reach the Exit to load the next level. Clear all six levels to win; press A or START to replay.');
     lines.push('');
     lines.push('ROM CHECK');
     lines.push('1. Export the .gb and load it in a Game Boy emulator or flash cart.');
     lines.push('2. The title screen plays the tune. Press START / A to begin.');
-    lines.push('3. D-pad moves the player. Collect notes, avoid hazards, and reach the Exit.');
-    lines.push('4. Noise SFX on note pickups and hazard hits. Melody and bass continue until game over.');
+    lines.push('3. Left/right moves, A jumps. Collect notes, avoid hazards and enemies, and reach the Exit.');
+    lines.push('4. Noise SFX on note pickups and hits. Melody and bass continue until game over.');
     lines.push('');
     lines.push('BUILD CHECKS');
     if (result) {
@@ -1112,15 +1201,50 @@
     return out;
   }
 
+  function isSolidTile(code) {
+    return code === 1 || code === 3; // solid or bouncy block
+  }
+
+  function isSupportTile(code) {
+    return code === 1 || code === 2 || code === 3; // solid, platform or bouncy
+  }
+
+  function mapCodeAt(x, y) {
+    if (!game.map || x < 0 || x >= GBM.Model.LEVEL_WIDTH || y < 0 || y >= GBM.Model.LEVEL_HEIGHT) return 1;
+    return game.map[y][x] | 0;
+  }
+
   function loadLevel(index) {
     game.levelIndex = index;
     game.map = cloneLevelCodes(model.levels[index]);
+    game.enemies = [];
+    for (var y = 0; y < GBM.Model.LEVEL_HEIGHT; y++) {
+      for (var x = 0; x < GBM.Model.LEVEL_WIDTH; x++) {
+        var code = game.map[y][x] | 0;
+        if (code >= 8 && code <= 10) {
+          game.enemies.push({
+            type: code - 7,
+            x: x,
+            y: y,
+            dir: 1,
+            timer: 0
+          });
+          game.map[y][x] = 0;
+        }
+      }
+    }
     var start = model.levelStartPoints[index] || { x: 1, y: 12 };
     game.startX = start.x;
     game.startY = start.y;
-    game.playerX = start.x;
-    game.playerY = start.y;
+    game.heroX = start.x;
+    game.heroY = start.y;
+    game.jumpLeft = 0;
+    game.vertDelay = 3;
     game.moveDelay = 0;
+    game.prevJump = false;
+    game.prevUp = false;
+    game.jumpQueued = false;
+    game.animTick = 0;
     bgDirty = true;
   }
 
@@ -1138,6 +1262,10 @@
     keys.right = false;
     keys.up = false;
     keys.down = false;
+    keys.jump = false;
+    game.prevJump = false;
+    game.prevUp = false;
+    game.jumpQueued = false;
 
     loadLevel(0);
     updateOverlay();
@@ -1160,87 +1288,155 @@
     syncAudioUi();
   }
 
-  function stepGame() {
-    if (game.mode !== 'playing') return;
-
-    if (game.moveDelay > 0) {
-      game.moveDelay--;
+  function hurtHero() {
+    if (audioEnabled) audio.sfxMiss();
+    game.lives--;
+    bgDirty = true;
+    if (game.lives <= 0) {
+      endGame(false);
       return;
     }
-
-    var dx = 0;
-    var dy = 0;
-    if (keys.right) dx = 1;
-    else if (keys.left) dx = -1;
-    else if (keys.up) dy = -1;
-    else if (keys.down) dy = 1;
-    else return;
-
-    attemptMove(dx, dy);
+    game.heroX = game.startX;
+    game.heroY = game.startY;
+    game.jumpLeft = 0;
+    game.vertDelay = 3;
+    game.moveDelay = 0;
+    game.prevJump = keys.jump;
+    game.jumpQueued = false;
   }
 
-  function attemptMove(dx, dy) {
-    var stepDelay = model ? model.moveDelay : 7;
-    var tx = game.playerX + dx;
-    var ty = game.playerY + dy;
-
-    if (tx < 0 || tx >= GBM.Model.LEVEL_WIDTH || ty < 0 || ty >= GBM.Model.LEVEL_HEIGHT) {
-      game.moveDelay = stepDelay;
-      return;
-    }
-
-    if (!game.map || !game.map[ty]) {
-      game.moveDelay = stepDelay;
-      return;
-    }
-
-    var code = game.map[ty][tx] | 0;
-
-    if (code === 1) { // wall
-      game.moveDelay = stepDelay;
-      return;
-    }
-
-    if (code === 2) { // note
-      game.map[ty][tx] = 0;
-      game.playerX = tx;
-      game.playerY = ty;
+  function touchHeroTile() {
+    var code = mapCodeAt(game.heroX, game.heroY);
+    if (code === 4) { // note
+      game.map[game.heroY][game.heroX] = 0;
       game.score = Math.min(999, game.score + 1);
-      game.moveDelay = stepDelay;
-      bgDirty = true;
       if (audioEnabled) audio.sfxCatch();
-      return;
-    }
-
-    if (code === 3) { // hazard
-      if (audioEnabled) audio.sfxMiss();
-      game.lives--;
       bgDirty = true;
-      if (game.lives <= 0) {
-        endGame(false);
-        return;
-      }
-      game.playerX = game.startX;
-      game.playerY = game.startY;
-      game.moveDelay = stepDelay;
-      return;
+      return false;
     }
-
-    if (code === 4) { // exit
+    if (code === 5) { // hazard
+      hurtHero();
+      return true;
+    }
+    if (code === 6) { // exit
       if (game.levelIndex >= GBM.Model.LEVEL_COUNT - 1) {
         if (audioEnabled) audio.sfxCatch();
         endGame(true);
-        return;
+      } else {
+        if (audioEnabled) audio.sfxStart();
+        loadLevel(game.levelIndex + 1);
       }
-      if (audioEnabled) audio.sfxStart();
-      loadLevel(game.levelIndex + 1);
-      return;
+      return true;
+    }
+    return false;
+  }
+
+  function updateEnemies() {
+    for (var i = 0; i < game.enemies.length; i++) {
+      var enemy = game.enemies[i];
+      enemy.timer++;
+      var rate = enemy.type === 1 ? 24 : (enemy.type === 2 ? 18 : 14);
+      if (enemy.timer < rate) continue;
+      enemy.timer = 0;
+
+      if (enemy.type === 1) { // walker: crosses the screen and bounces at the edges
+        var tx = enemy.x + (enemy.dir ? 1 : -1);
+        if (tx < 0 || tx >= GBM.Model.LEVEL_WIDTH) enemy.dir = enemy.dir ? 0 : 1;
+        else enemy.x = tx;
+      } else if (enemy.type === 2) { // flyer: drifts up and down in its column
+        var fy = enemy.y + (enemy.dir ? 1 : -1);
+        if (fy < 0 || fy >= GBM.Model.LEVEL_HEIGHT) enemy.dir = enemy.dir ? 0 : 1;
+        else enemy.y = fy;
+      } else { // chaser: follows the hero horizontally
+        var dir = 0;
+        if (game.heroX > enemy.x) dir = 1;
+        else if (game.heroX < enemy.x) dir = -1;
+        if (dir !== 0) {
+          var cx = enemy.x + dir;
+          if (cx >= 0 && cx < GBM.Model.LEVEL_WIDTH) {
+            enemy.x = cx;
+            enemy.dir = dir > 0 ? 1 : 0;
+          }
+        }
+      }
+    }
+  }
+
+  function checkEnemyHit() {
+    for (var i = 0; i < game.enemies.length; i++) {
+      var enemy = game.enemies[i];
+      if (enemy.x === game.heroX && enemy.y === game.heroY) {
+        hurtHero();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function stepGame() {
+    if (game.mode !== 'playing') return;
+
+    game.animTick = (game.animTick + 1) % 16;
+    if (game.animTick === 0) game.animFrame = game.animFrame ? 0 : 1;
+
+    var grounded = isSupportTile(mapCodeAt(game.heroX, game.heroY + 1));
+    var jumpNow = (keys.jump && !game.prevJump) || (keys.up && !game.prevUp) || game.jumpQueued;
+    if (jumpNow && grounded) {
+      game.jumpLeft = 2;
+      game.vertDelay = 0;
+    }
+    game.prevJump = !!keys.jump;
+    game.prevUp = !!keys.up;
+    game.jumpQueued = false;
+
+    // Horizontal step.
+    if (game.moveDelay > 0) {
+      game.moveDelay--;
+    } else if (keys.left || keys.right) {
+      var hdir = keys.right ? 1 : -1;
+      var tx = game.heroX + hdir;
+      if (tx >= 0 && tx < GBM.Model.LEVEL_WIDTH && !isSolidTile(mapCodeAt(tx, game.heroY))) {
+        game.heroX = tx;
+        game.moveDelay = model.moveDelay;
+        if (touchHeroTile()) return;
+      } else {
+        game.moveDelay = model.moveDelay;
+      }
     }
 
-    // Floor (or a start tile): walk onto it.
-    game.playerX = tx;
-    game.playerY = ty;
-    game.moveDelay = stepDelay;
+    // Jump or gravity step.
+    if (game.vertDelay > 0) {
+      game.vertDelay--;
+    } else if (game.jumpLeft > 0) {
+      var ty = game.heroY - 1;
+      if (ty < 0) {
+        game.jumpLeft = 0;
+        game.vertDelay = 3;
+      } else if (!isSolidTile(mapCodeAt(game.heroX, ty))) {
+        game.heroY = ty;
+        game.jumpLeft--;
+        game.vertDelay = 3;
+        if (touchHeroTile()) return;
+      } else {
+        game.jumpLeft = 0;
+        game.vertDelay = 3;
+      }
+    } else {
+      var below = mapCodeAt(game.heroX, game.heroY + 1);
+      if (!isSupportTile(below)) {
+        if (game.heroY < GBM.Model.LEVEL_HEIGHT - 1) {
+          game.heroY++;
+          game.vertDelay = 3;
+          if (touchHeroTile()) return;
+        }
+      } else if (below === 3) {
+        game.jumpLeft = 2; // bouncy block launches the hero
+        game.vertDelay = 0;
+      }
+    }
+
+    updateEnemies();
+    if (game.mode === 'playing' && checkEnemyHit()) return;
   }
 
   function frameLoop(ts) {
@@ -1404,9 +1600,13 @@
     ctx.drawImage(bgCanvas, 0, 0);
 
     if (game.mode === 'playing') {
-      var screenX = game.playerX * model.layout.tileSize;
-      var screenY = model.layout.playfieldY + game.playerY * model.layout.tileSize;
-      drawSprite(model.playerGrid, screenX, screenY);
+      var enemyGrid = game.animFrame ? model.art.enemy1 : model.art.enemy0;
+      for (var i = 0; i < game.enemies.length; i++) {
+        var enemy = game.enemies[i];
+        drawSprite(enemyGrid, enemy.x * 8, model.layout.playfieldY + enemy.y * 8);
+      }
+      var heroGrid = game.animFrame ? model.art.hero1 : model.art.hero0;
+      drawSprite(heroGrid, game.heroX * 8, model.layout.playfieldY + game.heroY * 8);
     }
   }
 
@@ -1426,13 +1626,13 @@
   function updatePreviewCaption() {
     if (!dom.previewCaption) return;
     if (game.mode === 'playing') {
-      dom.previewCaption.textContent = 'D-pad or arrow keys move one tile at a time. Collect notes, avoid hazards, and reach the exit.';
+      dom.previewCaption.textContent = 'Left/right moves. A or START jumps. Collect notes, avoid hazards and enemies, and reach the exit.';
     } else if (game.mode === 'over') {
       dom.previewCaption.textContent = game.win
         ? 'All clear! Press A or START to play again. Music is off until you restart.'
         : 'Out of lives. Press A or START to replay. Music is off until you restart.';
     } else {
-      dom.previewCaption.textContent = 'Press START / A to begin. Sound unlocks after that tap. Move with the D-pad or arrow keys, collect notes and reach the exit.';
+      dom.previewCaption.textContent = 'Press START / A to begin. Sound unlocks after that tap. Left/right moves, A jumps, and the goal is the exit.';
     }
   }
 
@@ -1487,13 +1687,23 @@
     if (event.code === 'Space' || event.key === 'Enter') {
       if (isInteractiveTarget(event.target)) return; // let focused buttons work normally
       event.preventDefault();
-      if (game.mode !== 'playing') startGame();
+      if (game.mode === 'playing') {
+        keys.jump = true;
+        game.jumpQueued = true;
+      } else {
+        startGame();
+      }
       return;
     }
 
     if (event.code === 'KeyA') {
       event.preventDefault();
-      if (game.mode !== 'playing') startGame();
+      if (game.mode === 'playing') {
+        keys.jump = true;
+        game.jumpQueued = true;
+      } else {
+        startGame();
+      }
     }
   }
 
@@ -1502,6 +1712,7 @@
     if (event.key === 'ArrowRight') keys.right = false;
     if (event.key === 'ArrowUp') keys.up = false;
     if (event.key === 'ArrowDown') keys.down = false;
+    if (event.code === 'Space' || event.key === 'Enter' || event.code === 'KeyA') keys.jump = false;
   }
 
   function toast(message) {

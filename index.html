@@ -39,7 +39,7 @@
       <div class="hero-copy">
         <p class="eyebrow">POCKET CARTRIDGE STUDIO</p>
         <h1 id="heroTitle">Make a game.<br><span>Export a real ROM.</span></h1>
-        <p class="hero-text">Draw sprites, paint a 3-level map, write a 16-step chiptune, and play your game right here. Then export a genuine 32 KB Game Boy ROM with the levels, music, sound effects and your art built in.</p>
+        <p class="hero-text">Draw tiles and animated actors, paint a 6-level platformer, write a 16-step chiptune, and play your game right here. Then export a genuine 32 KB Game Boy ROM with the levels, music, sound effects and your art built in.</p>
         <ul class="hero-points" aria-label="Features">
           <li><span aria-hidden="true">◆</span> Real .gb download</li>
           <li><span aria-hidden="true">◆</span> Browser play + sound</li>
@@ -95,7 +95,7 @@
               </div>
             </fieldset>
           </div>
-          <p class="field-help" id="paceHelp">Normal: a steady step across the map. Three misses and the game is over.</p>
+          <p class="field-help" id="paceHelp">Normal: a steady step across the platforms. Three hits and the game is over.</p>
         </div>
 
         <div class="panel level-panel">
@@ -106,7 +106,7 @@
             </div>
             <span class="tag">20 × 14 tiles</span>
           </div>
-          <p class="field-help">Paint walls, notes, hazards and the exit. <strong>Start</strong> is where the player enters; reach the <strong>Exit</strong> to finish the level. Each level is one screen.</p>
+          <p class="field-help">Paint solid blocks, jump-through platforms, bouncy pads, notes, hazards, an exit, a start tile and three kinds of enemy. <strong>Start</strong> is where the hero enters; reach the <strong>Exit</strong> to finish the level.</p>
 
           <div class="level-tabs" id="levelTabs" role="tablist" aria-label="Choose a level"></div>
           <div class="level-canvas-wrap">
@@ -183,34 +183,24 @@
         <div class="panel sprites-panel">
           <div class="panel-head">
             <div>
-              <p class="step-label">04 / SPRITES</p>
-              <h2>Draw your cast</h2>
+              <p class="step-label">04 / ART</p>
+              <h2>Draw the graphics</h2>
             </div>
             <button class="text-btn" id="resetArtBtn" type="button">Reset art</button>
           </div>
-          <p class="field-help">Each pixel cycles through transparent and three ink levels. The player is your sprite; the collectible becomes the note tile placed in every level map.</p>
+          <p class="field-help">Choose a hero frame, enemy frame or world block, then paint its 8×8 pixels. Hero and enemy each have two animation frames; block tiles become the level map graphics.</p>
 
-          <div class="sprite-editors">
-            <div class="sprite-editor">
-              <div class="sprite-title-row">
-                <span class="field-label">Player</span>
-                <span class="mini-legend" aria-hidden="true">
-                  <i class="sw sw0"></i><i class="sw sw1"></i><i class="sw sw2"></i><i class="sw sw3"></i>
-                </span>
-              </div>
-              <div class="pixel-grid" id="playerGrid" role="group" aria-label="8 by 8 player sprite editor"></div>
-            </div>
-            <div class="sprite-editor">
-              <div class="sprite-title-row">
-                <span class="field-label">Collectible</span>
-                <span class="mini-legend" aria-hidden="true">
-                  <i class="sw sw0"></i><i class="sw sw1"></i><i class="sw sw2"></i><i class="sw sw3"></i>
-                </span>
-              </div>
-              <div class="pixel-grid" id="noteGrid" role="group" aria-label="8 by 8 collectible sprite editor"></div>
-            </div>
+          <label class="field-label" for="artAsset">Editing</label>
+          <select id="artAsset" class="art-select" aria-describedby="artHelp"></select>
+
+          <div class="sprite-title-row art-title-row">
+            <span class="field-label" id="artKindLabel">Hero frame A</span>
+            <span class="mini-legend" aria-hidden="true">
+              <i class="sw sw0"></i><i class="sw sw1"></i><i class="sw sw2"></i><i class="sw sw3"></i>
+            </span>
           </div>
-          <p class="field-help">Tip: tap a pixel repeatedly to cycle its ink. The preview updates instantly.</p>
+          <div class="pixel-grid art-grid" id="artGrid" role="group" aria-label="8 by 8 tile graphics editor"></div>
+          <p class="field-help" id="artHelp">Tip: tap a pixel repeatedly to cycle its ink. The preview updates instantly.</p>
         </div>
       </section>
 
@@ -237,16 +227,16 @@
             </div>
             <div class="console-bottom">
               <div class="dpad" role="group" aria-label="Directional pad">
-                <button class="pad-btn dpad-up" id="upBtn" type="button" aria-label="Move up">▲</button>
+                <button class="pad-btn dpad-up" id="upBtn" type="button" aria-label="Jump">▲</button>
                 <button class="pad-btn dpad-left" id="leftBtn" type="button" aria-label="Move left">◀</button>
                 <button class="pad-btn dpad-right" id="rightBtn" type="button" aria-label="Move right">▶</button>
                 <button class="pad-btn dpad-down" id="downBtn" type="button" aria-label="Move down">▼</button>
               </div>
-              <button class="game-start-btn" id="startBtn" type="button" aria-label="Start or press A">START / A</button>
+              <button class="game-start-btn" id="startBtn" type="button" aria-label="Start or jump">START / A</button>
             </div>
           </div>
 
-          <p class="preview-caption" id="previewCaption">Press START / A to begin. Sound unlocks after that tap. Move with the D-pad or arrow keys, collect notes and reach the exit.</p>
+          <p class="preview-caption" id="previewCaption">Press START / A to begin. Sound unlocks after that tap. Left/right moves, A jumps, and the goal is the exit.</p>
           <div class="preview-action-row">
             <button class="btn sound-btn" id="soundToggleBtn" type="button" aria-pressed="false">
               <span aria-hidden="true">♪</span> <span id="soundToggleLabel">Enable preview sound</span>
@@ -301,11 +291,11 @@
           <p class="step-label">HOW IT WORKS</p>
           <h2>From pocket to player</h2>
           <ol class="help-steps">
-            <li><span>1</span><div><strong>Make it.</strong> Your title, three levels, sprites, pace and 16-step tune are saved into the builder.</div></li>
-            <li><span>2</span><div><strong>Hear it.</strong> The browser preview plays the same melody, bass line and blips through Web Audio while you explore the map.</div></li>
-            <li><span>3</span><div><strong>Take it.</strong> Export a 32 KB ROM with a valid header, your levels, interrupt-driven sound, sprites and the same game logic.</div></li>
+            <li><span>1</span><div><strong>Make it.</strong> Your title, six levels, animated art, pace and 16-step tune are saved into the builder.</div></li>
+            <li><span>2</span><div><strong>Hear it.</strong> The browser preview plays the same melody, bass line and blips through Web Audio while you jump through your levels.</div></li>
+            <li><span>3</span><div><strong>Take it.</strong> Export a 32 KB ROM with a valid header, your six levels, animated hero and enemies, interrupt-driven sound, sprites and the same game logic.</div></li>
           </ol>
-          <p class="field-help">In the game: move across the map with the D-pad. Collect notes for score, avoid hazards, and reach the exit to advance. Three hits and the game is over; clear all three levels to win.</p>
+          <p class="field-help">In the game: left/right moves and A jumps. Collect notes for score, avoid hazards and enemies, and reach the exit to advance. Three hits and the game is over; clear all six levels to win.</p>
         </div>
       </section>
     </div>

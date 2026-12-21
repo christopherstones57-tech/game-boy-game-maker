@@ -21,13 +21,18 @@
     dma_routine: 0x6900,
     row1_level: 0x6920,
     row1_win: 0x6934,
-    level_tiles: 0x6960,
+    world_tiles: 0x6960,
+    actor_tiles: 0x69C0,
     level_maps: 0x6A00,
-    level_starts: 0x6D60
+    level_starts: 0x70C0,
+    level_enemies: 0x70D0
   };
 
   var LEVEL_MAP_STRIDE = 0x120;
   var MAP_SHADOW = 0xC200;
+  var ENEMY_DATA = 0xC330;
+  var ENEMY_SLOTS = 8;
+  var ENEMY_RECORD = 5; // type, x, y, dir, timer
 
   var LOGO = [
     0xCE, 0xED, 0x66, 0x66, 0xCC, 0x0D, 0x00, 0x0B,
@@ -59,7 +64,12 @@
     MOVE_DELAY: 0xC018,
     PLAYER_Y: 0xC019,
     START_X: 0xC01A,
-    START_Y: 0xC01B
+    START_Y: 0xC01B,
+    JUMP_LEFT: 0xC01C,
+    VERT_DELAY: 0xC01D,
+    PREV_JUMP: 0xC01E,
+    ANIM_TICK: 0xC01F,
+    ANIM_FRAME: 0xC020
   };
 
   function buildRom(options) {
@@ -110,11 +120,11 @@
     if (model.freqTable.length !== 32) throw new Error('The frequency table must hold 16 notes');
     if (model.bassTable.length !== 8) throw new Error('The bass note table must hold 4 notes');
     if (model.bassTriggerTable.length !== 16) throw new Error('The bass trigger table must hold 16 steps');
-    if (!model.levels || model.levels.length !== 3) throw new Error('The ROM needs three level maps');
-    if (!model.levelBgMaps || model.levelBgMaps.length !== 3) throw new Error('The level maps did not convert');
-    if (model.levelBgMaps[0].length !== 280) throw new Error('Each level map must be 20 by 14 tiles');
-    if (model.levelStarts.length !== 6) throw new Error('Each level needs a start position');
-    if (model.levelTiles.length !== 64) throw new Error('The level tile set must hold four tiles');
+    if (!model.levels || model.levels.length !== 6) throw new Error('The ROM needs six level maps');
+    if (model.levelStarts.length !== 12) throw new Error('Each level needs a start position');
+    if (model.levelEnemies.length !== 144) throw new Error('The enemy tables must hold 6 levels of 8 slots');
+    if (model.worldTiles.length !== 96) throw new Error('The world tile set must hold six tiles');
+    if (model.actorTiles.length !== 64) throw new Error('The actor tile set must hold four frames');
     if (model.fontTiles.length !== 59 * 16) throw new Error('The font tile table is incomplete');
     if (model.playerTileBytes.length !== 16 || model.noteTileBytes.length !== 16) {
       throw new Error('Sprite tiles must be 16 bytes each');
@@ -159,13 +169,13 @@
     log.push('Theme: ' + model.theme.label + ' | BGP 0x' + hex2(model.theme.bgp) + ' | OBP 0x' + hex2(model.theme.obp));
     log.push('Entry point: 0x0100 -> 0x0150');
     log.push('Program: ' + codeLength + ' bytes at 0x0150-0x' + hex4(0x150 + codeLength - 1));
-    log.push('Data: 0x6000-0x6D65 (font, sprites, levels, tune, bass, rows, BG map)');
+    log.push('Data: 0x6000-0x715F (font, sprites, levels, tune, bass, rows, BG map)');
     log.push('Levels: ' + levelSummary);
     log.push('Tune: 16 steps | ' + model.bpm + ' BPM | ' + stepFrames + ' frames/step');
     log.push('Bass: ' + bassNames + ' | ' + bassArmed + ' trigger steps');
     log.push('Pace: ' + model.difficulty.label + ' | ' + model.difficulty.moveDelay + ' frames/step');
     log.push('Sound: NR52 power, NR50/NR51 mix, pulse 1 melody, pulse 2 bass, noise ch4 SFX');
-    log.push('Sprites: player tile 64, level tiles 60-63, OAM shadow at 0xC100, HRAM DMA at 0xFF80');
+    log.push('Sprites: world tiles 60-65, hero frames 66-67, enemy frames 68-69, OAM shadow at 0xC100');
     log.push('Header checksum: 0x' + hex2(rom[0x14D]));
     log.push('Global checksum: 0x' + hex4(rom[0x14E] * 256 + rom[0x14F]));
     log.push('All checks passed. ROM READY.');
@@ -230,9 +240,8 @@
     // Copy the font, background map, sprite patterns and HRAM DMA routine.
     copyBlock('font_tiles', 0x8010, 59 * 16);
     copyBlock('bg_map', 0x9800, 1024);
-    copyBlock('level_tiles', 0x83C0, 64);
-    copyBlock('player_tile', 0x8400, 16);
-    copyBlock('note_tile', 0x8410, 16);
+    copyBlock('world_tiles', 0x83C0, 96);
+    copyBlock('actor_tiles', 0x8420, 64);
     copyBlock('dma_routine', 0xFF80, 8);
 
     // Clear shadow OAM and OAM itself while the LCD is off.
@@ -261,7 +270,8 @@
       V.NOTE_X, V.NOTE_X + 1, V.NOTE_X + 2,
       V.NOTE_Y, V.NOTE_Y + 1, V.NOTE_Y + 2,
       V.BASS_INDEX, V.LEVEL_INDEX, V.MOVE_DELAY, V.PLAYER_Y,
-      V.START_X, V.START_Y
+      V.START_X, V.START_Y, V.JUMP_LEFT, V.VERT_DELAY,
+      V.PREV_JUMP, V.ANIM_TICK, V.ANIM_FRAME
     ].forEach(function (addr) { sta(addr); });
 
     ldA(3);
@@ -386,6 +396,11 @@
     sta(V.LEVEL_INDEX);
     sta(V.MOVE_DELAY);
     sta(V.BASS_INDEX);
+    sta(V.JUMP_LEFT);
+    sta(V.VERT_DELAY);
+    sta(V.PREV_JUMP);
+    sta(V.ANIM_TICK);
+    sta(V.ANIM_FRAME);
     ldA(3);
     sta(V.LIVES);
     ldA(0xFF);
@@ -397,111 +412,229 @@
     code.ret();
 
     // ------------------------------------------------------------------
-    // Playing: tile-by-tile movement over the loaded level map.
+    // Playing: tile-hop platformer.
     // ------------------------------------------------------------------
     code.label('PlayingState');
+    lda(V.ANIM_TICK);
+    code.inc_a();
+    code.cp_n(16);
+    code.jp('AnimTickLess', 'c');
+    code.xor_r(R.A);
+    sta(V.ANIM_TICK);
+    lda(V.ANIM_FRAME);
+    code.xor_n(1);
+    sta(V.ANIM_FRAME);
+    code.jp('AnimTickDone');
+    code.label('AnimTickLess');
+    sta(V.ANIM_TICK);
+    code.label('AnimTickDone');
+
+    // Jump on a fresh A press while grounded.
+    lda(V.INPUT);
+    code.and_n(0x10);
+    code.jp('JumpNotPressed', 'z');
+    lda(V.PREV_JUMP);
+    code.and_r(R.A);
+    code.jp('JumpEdgeHandled', 'nz');
+    code.call('IsSupportBelow');
+    code.jp('JumpEdgeHandled', 'nc');
+    ldA(2);
+    sta(V.JUMP_LEFT);
+    code.xor_r(R.A);
+    sta(V.VERT_DELAY);
+    code.label('JumpEdgeHandled');
+    ldA(1);
+    sta(V.PREV_JUMP);
+    code.jp('JumpDone');
+    code.label('JumpNotPressed');
+    code.xor_r(R.A);
+    sta(V.PREV_JUMP);
+    code.label('JumpDone');
+
+    // Horizontal steps.
     lda(V.MOVE_DELAY);
     code.and_r(R.A);
-    code.jp('PlayCheckInput', 'z');
+    code.jp('HoriInput', 'z');
     code.dec_a();
     sta(V.MOVE_DELAY);
-    code.ret();
-
-    code.label('PlayCheckInput');
+    code.jp('HoriDone');
+    code.label('HoriInput');
     lda(V.INPUT);
     code.and_n(0x01);
-    code.jp('TryMoveRight', 'nz');
+    code.jp('HoriRight', 'nz');
     lda(V.INPUT);
     code.and_n(0x02);
-    code.jp('TryMoveLeft', 'nz');
-    lda(V.INPUT);
-    code.and_n(0x04);
-    code.jp('TryMoveUp', 'nz');
-    lda(V.INPUT);
-    code.and_n(0x08);
-    code.jp('TryMoveDown', 'nz');
-    code.ret();
+    code.jp('HoriLeft', 'nz');
+    code.jp('HoriDone');
 
-    code.label('TryMoveRight');
+    code.label('HoriRight');
     lda(V.PLAYER_X);
+    code.cp_n(GBM.Model.LEVEL_WIDTH - 1);
+    code.jp('HoriBlocked', 'z');
     code.inc_a();
     code.ld_c_a();
     lda(V.PLAYER_Y);
     code.ld_b_a();
-    code.call('AttemptMove');
-    code.ret();
-
-    code.label('TryMoveLeft');
-    lda(V.PLAYER_X);
-    code.dec_a();
-    code.ld_c_a();
-    lda(V.PLAYER_Y);
-    code.ld_b_a();
-    code.call('AttemptMove');
-    code.ret();
-
-    code.label('TryMoveUp');
-    lda(V.PLAYER_Y);
-    code.dec_a();
-    code.ld_b_a();
-    lda(V.PLAYER_X);
-    code.ld_c_a();
-    code.call('AttemptMove');
-    code.ret();
-
-    code.label('TryMoveDown');
-    lda(V.PLAYER_Y);
-    code.inc_a();
-    code.ld_b_a();
-    lda(V.PLAYER_X);
-    code.ld_c_a();
-    code.call('AttemptMove');
-    code.ret();
-
-    code.label('AttemptMove');
-    code.ld_a_b();
-    code.cp_n(GBM.Model.LEVEL_HEIGHT);
-    code.jp('MoveBlocked', 'nc');
-    code.ld_a_c();
-    code.cp_n(GBM.Model.LEVEL_WIDTH);
-    code.jp('MoveBlocked', 'nc');
-
     code.call('GetMapTile');
-    code.cp_n(61); // wall
-    code.jp('MoveBlocked', 'z');
-    code.cp_n(60); // note
-    code.jp('MoveNote', 'z');
-    code.cp_n(62); // hazard
-    code.jp('MoveHazard', 'z');
-    code.cp_n(63); // exit
-    code.jp('MoveExit', 'z');
-    code.jp('MoveOntoCell');
-
-    code.label('MoveBlocked');
-    ldA(moveDelay);
-    sta(V.MOVE_DELAY);
-    code.ret();
-
-    code.label('MoveOntoCell');
-    code.ld_a_c();
+    code.call('IsSolidCode');
+    code.jp('HoriBlocked', 'c');
+    lda(V.PLAYER_X);
+    code.inc_a();
     sta(V.PLAYER_X);
-    code.ld_a_b();
-    sta(V.PLAYER_Y);
+    code.jp('HoriMoved');
+
+    code.label('HoriLeft');
+    lda(V.PLAYER_X);
+    code.and_r(R.A);
+    code.jp('HoriBlocked', 'z');
+    code.dec_a();
+    code.ld_c_a();
+    lda(V.PLAYER_Y);
+    code.ld_b_a();
+    code.call('GetMapTile');
+    code.call('IsSolidCode');
+    code.jp('HoriBlocked', 'c');
+    lda(V.PLAYER_X);
+    code.dec_a();
+    sta(V.PLAYER_X);
+    code.jp('HoriMoved');
+
+    code.label('HoriBlocked');
     ldA(moveDelay);
     sta(V.MOVE_DELAY);
+    code.jp('HoriDone');
+
+    code.label('HoriMoved');
+    ldA(moveDelay);
+    sta(V.MOVE_DELAY);
+    lda(V.PLAYER_Y);
+    code.ld_b_a();
+    lda(V.PLAYER_X);
+    code.ld_c_a();
+    code.call('TouchHeroTile');
+    code.ret('c');
+
+    code.label('HoriDone');
+
+    // Jump or gravity steps.
+    lda(V.VERT_DELAY);
+    code.and_r(R.A);
+    code.jp('VertProcess', 'z');
+    code.dec_a();
+    sta(V.VERT_DELAY);
+    code.jp('VertDone');
+
+    code.label('VertProcess');
+    lda(V.JUMP_LEFT);
+    code.and_r(R.A);
+    code.jp('VertGravity', 'z');
+
+    lda(V.PLAYER_Y);
+    code.and_r(R.A);
+    code.jp('JumpBlocked', 'z');
+    lda(V.PLAYER_Y);
+    code.dec_a();
+    code.ld_b_a();
+    lda(V.PLAYER_X);
+    code.ld_c_a();
+    code.call('GetMapTile');
+    code.call('IsSolidCode');
+    code.jp('JumpBlocked', 'c');
+    lda(V.PLAYER_Y);
+    code.dec_a();
+    sta(V.PLAYER_Y);
+    lda(V.JUMP_LEFT);
+    code.dec_a();
+    sta(V.JUMP_LEFT);
+    ldA(3);
+    sta(V.VERT_DELAY);
+    lda(V.PLAYER_Y);
+    code.ld_b_a();
+    lda(V.PLAYER_X);
+    code.ld_c_a();
+    code.call('TouchHeroTile');
+    code.ret('c');
+    code.jp('VertDone');
+
+    code.label('JumpBlocked');
+    code.xor_r(R.A);
+    sta(V.JUMP_LEFT);
+    ldA(3);
+    sta(V.VERT_DELAY);
+    code.jp('VertDone');
+
+    code.label('VertGravity');
+    code.call('IsSupportBelow');
+    code.jp('VertSupported', 'c');
+    lda(V.PLAYER_Y);
+    code.cp_n(GBM.Model.LEVEL_HEIGHT - 1);
+    code.jp('VertDone', 'nc');
+    lda(V.PLAYER_Y);
+    code.inc_a();
+    sta(V.PLAYER_Y);
+    ldA(3);
+    sta(V.VERT_DELAY);
+    lda(V.PLAYER_Y);
+    code.ld_b_a();
+    lda(V.PLAYER_X);
+    code.ld_c_a();
+    code.call('TouchHeroTile');
+    code.ret('c');
+    code.jp('VertDone');
+
+    code.label('VertSupported');
+    lda(V.PLAYER_Y);
+    code.inc_a();
+    code.ld_b_a();
+    lda(V.PLAYER_X);
+    code.ld_c_a();
+    code.call('GetMapTile');
+    code.cp_n(3);
+    code.jp('VertDone', 'nz');
+    ldA(2);
+    sta(V.JUMP_LEFT);
+    code.xor_r(R.A);
+    sta(V.VERT_DELAY);
+
+    code.label('VertDone');
+    code.call('UpdateEnemies');
     code.ret();
 
-    code.label('MoveNote');
+    // ------------------------------------------------------------------
+    // Hero tile effects.
+    // ------------------------------------------------------------------
+    code.label('TouchHeroTile');
+    code.call('GetMapTile');
+    code.cp_n(4); // note
+    code.jp('TouchNote', 'z');
+    code.cp_n(5); // hazard
+    code.jp('TouchHazard', 'z');
+    code.cp_n(6); // exit
+    code.jp('TouchExit', 'z');
+    code.and_r(R.A);
+    code.ret();
+
+    code.label('TouchNote');
     code.xor_r(R.A);
-    code.ld_hl_a(); // clear the note in the map shadow
+    code.ld_hl_a();
     code.call('ClearVramTile');
-    code.call('MoveOntoCell');
     code.call('ScoreUp');
     code.call('UpdateScoreDigits');
     code.call('SfxCatch');
+    code.and_r(R.A);
     code.ret();
 
-    code.label('MoveHazard');
+    code.label('TouchHazard');
+    code.call('HurtHero');
+    code.scf();
+    code.ret();
+
+    code.label('TouchExit');
+    code.call('AdvanceLevel');
+    code.scf();
+    code.ret();
+
+    code.label('HurtHero');
     code.call('LoseLife');
     lda(V.GAME_STATE);
     code.cp_n(1);
@@ -510,12 +643,181 @@
     sta(V.PLAYER_X);
     lda(V.START_Y);
     sta(V.PLAYER_Y);
-    ldA(moveDelay);
+    code.xor_r(R.A);
+    sta(V.JUMP_LEFT);
+    sta(V.VERT_DELAY);
     sta(V.MOVE_DELAY);
+    sta(V.PREV_JUMP);
     code.ret();
 
-    code.label('MoveExit');
-    code.call('AdvanceLevel');
+    // ------------------------------------------------------------------
+    // Tile classification helpers.
+    // ------------------------------------------------------------------
+    code.label('IsSupportBelow');
+    lda(V.PLAYER_Y);
+    code.inc_a();
+    code.cp_n(GBM.Model.LEVEL_HEIGHT);
+    code.jp('NoSupport', 'nc');
+    code.ld_b_a();
+    lda(V.PLAYER_X);
+    code.ld_c_a();
+    code.call('GetMapTile');
+    code.jp('IsSupportCode');
+
+    code.label('NoSupport');
+    code.and_r(R.A);
+    code.ret();
+
+    code.label('IsSupportCode');
+    code.cp_n(1);
+    code.jp('SupportYes', 'z');
+    code.cp_n(2);
+    code.jp('SupportYes', 'z');
+    code.cp_n(3);
+    code.jp('SupportYes', 'z');
+    code.and_r(R.A);
+    code.ret();
+    code.label('SupportYes');
+    code.scf();
+    code.ret();
+
+    code.label('IsSolidCode');
+    code.cp_n(1);
+    code.jp('SolidYes', 'z');
+    code.cp_n(3);
+    code.jp('SolidYes', 'z');
+    code.and_r(R.A);
+    code.ret();
+    code.label('SolidYes');
+    code.scf();
+    code.ret();
+
+    // ------------------------------------------------------------------
+    // Enemies: 8 records of [type, x, y, dir, timer] at ENEMY_DATA.
+    // ------------------------------------------------------------------
+    code.label('UpdateEnemies');
+    for (var es = 0; es < ENEMY_SLOTS; es++) {
+      var eb = ENEMY_DATA + es * ENEMY_RECORD;
+      var skip = 'EnemySkip' + es;
+      var walker = 'EnemyWalker' + es;
+      var flyer = 'EnemyFlyer' + es;
+      code.lda(eb); // type
+      code.and_r(R.A);
+      code.jp(skip, 'z');
+      code.lda(eb + 4);
+      code.inc_a();
+      sta(eb + 4);
+      code.cp_n(16);
+      code.jp(skip, 'c');
+      code.xor_r(R.A);
+      sta(eb + 4);
+      code.lda(eb);
+      code.cp_n(1);
+      code.jp(walker, 'z');
+      code.cp_n(2);
+      code.jp(flyer, 'z');
+
+      // Chaser: move one tile toward the hero.
+      lda(V.PLAYER_X);
+      code.ld_r_r(R.B, R.A);
+      code.lda(eb + 1);
+      code.cp_r(R.B);
+      code.jp(skip, 'z');
+      code.jp('EnemyChaseRight' + es, 'c');
+      code.cp_n(1);
+      code.jp(skip, 'c');
+      code.lda(eb + 1);
+      code.dec_a();
+      sta(eb + 1);
+      code.xor_r(R.A);
+      sta(eb + 3);
+      code.jp(skip);
+      code.label('EnemyChaseRight' + es);
+      code.lda(eb + 1);
+      code.cp_n(GBM.Model.LEVEL_WIDTH - 1);
+      code.jp(skip, 'z');
+      code.inc_a();
+      sta(eb + 1);
+      ldA(1);
+      sta(eb + 3);
+      code.jp(skip);
+
+      // Walker: horizontal edge bounce.
+      code.label(walker);
+      code.lda(eb + 3);
+      code.and_r(R.A);
+      code.jp('EnemyWalkerLeft' + es, 'z');
+      code.lda(eb + 1);
+      code.cp_n(GBM.Model.LEVEL_WIDTH - 1);
+      code.jp('EnemyWalkerFlipLeft' + es, 'z');
+      code.inc_a();
+      sta(eb + 1);
+      code.jp(skip);
+      code.label('EnemyWalkerFlipLeft' + es);
+      code.xor_r(R.A);
+      sta(eb + 3);
+      code.jp(skip);
+      code.label('EnemyWalkerLeft' + es);
+      code.lda(eb + 1);
+      code.and_r(R.A);
+      code.jp('EnemyWalkerFlipRight' + es, 'z');
+      code.dec_a();
+      sta(eb + 1);
+      code.jp(skip);
+      code.label('EnemyWalkerFlipRight' + es);
+      ldA(1);
+      sta(eb + 3);
+      code.jp(skip);
+
+      // Flyer: vertical bounce.
+      code.label(flyer);
+      code.lda(eb + 3);
+      code.and_r(R.A);
+      code.jp('EnemyFlyerUp' + es, 'z');
+      code.lda(eb + 2);
+      code.cp_n(GBM.Model.LEVEL_HEIGHT - 1);
+      code.jp('EnemyFlyerFlipUp' + es, 'z');
+      code.inc_a();
+      sta(eb + 2);
+      code.jp(skip);
+      code.label('EnemyFlyerFlipUp' + es);
+      code.xor_r(R.A);
+      sta(eb + 3);
+      code.jp(skip);
+      code.label('EnemyFlyerUp' + es);
+      code.lda(eb + 2);
+      code.and_r(R.A);
+      code.jp('EnemyFlyerFlipDown' + es, 'z');
+      code.dec_a();
+      sta(eb + 2);
+      code.jp(skip);
+      code.label('EnemyFlyerFlipDown' + es);
+      ldA(1);
+      sta(eb + 3);
+      code.label(skip);
+    }
+
+    // Enemy/hero tile collision.
+    for (var ec = 0; ec < ENEMY_SLOTS; ec++) {
+      var cb = ENEMY_DATA + ec * ENEMY_RECORD;
+      var colSkip = 'EnemyColSkip' + ec;
+      code.lda(cb);
+      code.and_r(R.A);
+      code.jp(colSkip, 'z');
+      code.lda(cb + 1);
+      code.ld_r_r(R.B, R.A);
+      lda(V.PLAYER_X);
+      code.cp_r(R.B);
+      code.jp(colSkip, 'nz');
+      code.lda(cb + 2);
+      code.ld_r_r(R.B, R.A);
+      lda(V.PLAYER_Y);
+      code.cp_r(R.B);
+      code.jp(colSkip, 'nz');
+      code.call('HurtHero');
+      code.ret();
+      code.label(colSkip);
+    }
     code.ret();
 
     // Read the map shadow at (B = row, C = column); A = tile, HL = shadow cell.
@@ -570,6 +872,15 @@
     code.ld_r_n(R.C, 20);
     code.label('CopyLevelBytes');
     code.ld_a_hlplus();
+    code.cp_n(1);
+    code.jr('CopyLevelZero', 'c');
+    code.cp_n(7);
+    code.jr('CopyLevelZero', 'nc');
+    code.add_a_n(59);
+    code.jr('CopyLevelTile');
+    code.label('CopyLevelZero');
+    code.xor_r(R.A);
+    code.label('CopyLevelTile');
     code.ld_de_a();
     code.inc_de();
     code.dec_c();
@@ -632,6 +943,42 @@
     sta(V.PLAYER_Y);
     code.xor_r(R.A);
     sta(V.MOVE_DELAY);
+    sta(V.JUMP_LEFT);
+    sta(V.VERT_DELAY);
+    sta(V.PREV_JUMP);
+
+    // Load up to 8 enemy records for this level.
+    lda(V.LEVEL_INDEX);
+    code.sla_a();
+    code.sla_a();
+    code.sla_a(); // x8
+    code.ld_r_r(R.B, R.A);
+    code.sla_a(); // x16
+    code.add_a_r(R.B); // x24
+    code.ld_r_r(R.E, R.A);
+    code.ld_r_n(R.D, 0);
+    code.ld_hl_nn('level_enemies');
+    code.add_hl_rr(1);
+    code.ld_de_nn(ENEMY_DATA);
+    code.ld_r_n(R.B, ENEMY_SLOTS);
+    code.label('LoadEnemySlot');
+    code.ld_a_hlplus();
+    code.ld_de_a();
+    code.inc_de();
+    code.ld_a_hlplus();
+    code.ld_de_a();
+    code.inc_de();
+    code.ld_a_hlplus();
+    code.ld_de_a();
+    code.inc_de();
+    ldA(1);
+    code.ld_de_a();
+    code.inc_de();
+    code.xor_r(R.A);
+    code.ld_de_a();
+    code.inc_de();
+    code.dec_b();
+    code.jr('LoadEnemySlot', 'nz');
 
     ldA(0x93);
     code.ldh_n_a(0x40);
@@ -932,18 +1279,18 @@
     code.ret();
 
     // ------------------------------------------------------------------
-    // Sprites: player tile 64, note tile 65, OAM shadow at 0xC100.
+    // Sprites: animated hero + enemies, OAM shadow at 0xC100.
     // ------------------------------------------------------------------
     code.label('RenderSprites');
     code.ld_de_nn(0xC100);
     lda(V.GAME_STATE);
     code.cp_n(1);
-    code.jp('PlayerHidden', 'nz');
+    code.jp('HeroHidden', 'nz');
     lda(V.PLAYER_Y);
     code.sla_a();
     code.sla_a();
     code.sla_a();
-    code.add_a_n(40); // screen Y = 24 + tileY * 8, plus OAM offset 16
+    code.add_a_n(40);
     code.ld_de_a();
     code.inc_de();
     lda(V.PLAYER_X);
@@ -953,26 +1300,77 @@
     code.add_a_n(8);
     code.ld_de_a();
     code.inc_de();
-    ldA(64);
+    lda(V.ANIM_FRAME);
+    code.add_a_n(66);
     code.ld_de_a();
     code.inc_de();
-    code.xor_r(R.A); // attr 0: OBP0
+    code.xor_r(R.A);
     code.ld_de_a();
     code.inc_de();
-    code.ret();
+    code.jp('RenderEnemies');
 
-    code.label('PlayerHidden');
+    code.label('HeroHidden');
     code.xor_r(R.A);
-    code.ld_de_a(); // Y=0 hides the sprite
+    code.ld_de_a();
     code.inc_de();
-    code.ld_de_a(); // X=0
+    code.ld_de_a();
     code.inc_de();
-    ldA(64);
+    ldA(66);
     code.ld_de_a();
     code.inc_de();
     code.xor_r(R.A);
     code.ld_de_a();
     code.inc_de();
+
+    code.label('RenderEnemies');
+    for (var rs = 0; rs < ENEMY_SLOTS; rs++) {
+      var rb = ENEMY_DATA + rs * ENEMY_RECORD;
+      var rdest = 0xC104 + rs * 4;
+      var rhidden = 'EnemySpriteHidden' + rs;
+      var rdone = 'EnemySpriteDone' + rs;
+      code.ld_de_nn(rdest);
+      lda(V.GAME_STATE);
+      code.cp_n(1);
+      code.jp(rhidden, 'nz');
+      code.lda(rb);
+      code.and_r(R.A);
+      code.jp(rhidden, 'z');
+      lda(rb + 2); // y
+      code.sla_a();
+      code.sla_a();
+      code.sla_a();
+      code.add_a_n(40);
+      code.ld_de_a();
+      code.inc_de();
+      lda(rb + 1); // x
+      code.sla_a();
+      code.sla_a();
+      code.sla_a();
+      code.add_a_n(8);
+      code.ld_de_a();
+      code.inc_de();
+      lda(V.ANIM_FRAME);
+      code.add_a_n(68);
+      code.ld_de_a();
+      code.inc_de();
+      ldA(0x10); // OBP1
+      code.ld_de_a();
+      code.inc_de();
+      code.jp(rdone);
+      code.label(rhidden);
+      code.xor_r(R.A);
+      code.ld_de_a();
+      code.inc_de();
+      code.ld_de_a();
+      code.inc_de();
+      ldA(68);
+      code.ld_de_a();
+      code.inc_de();
+      ldA(0x10);
+      code.ld_de_a();
+      code.inc_de();
+      code.label(rdone);
+    }
     code.ret();
 
     // HL = active pointer, DE = OAM destination.
@@ -1220,11 +1618,18 @@
     put(rom, DATA.controls_row, model.controlsRow);
     put(rom, DATA.bg_map, model.bgMap);
     put(rom, DATA.dma_routine, model.dmaRoutine);
-    put(rom, DATA.level_tiles, model.levelTiles);
-    for (var lm = 0; lm < model.levelBgMaps.length; lm++) {
-      put(rom, DATA.level_maps + lm * LEVEL_MAP_STRIDE, model.levelBgMaps[lm]);
+    put(rom, DATA.world_tiles, model.worldTiles);
+    put(rom, DATA.actor_tiles, model.actorTiles);
+    for (var lm = 0; lm < model.levels.length; lm++) {
+      var base = DATA.level_maps + lm * LEVEL_MAP_STRIDE;
+      for (var y = 0; y < GBM.Model.LEVEL_HEIGHT; y++) {
+        for (var x = 0; x < GBM.Model.LEVEL_WIDTH; x++) {
+          rom[base + y * GBM.Model.LEVEL_WIDTH + x] = model.levels[lm][y][x] & 0xFF;
+        }
+      }
     }
     put(rom, DATA.level_starts, model.levelStarts);
+    put(rom, DATA.level_enemies, model.levelEnemies);
   }
 
   function writeHeader(rom, model, labels) {
