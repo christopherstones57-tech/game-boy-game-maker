@@ -701,17 +701,17 @@
       var skip = 'EnemySkip' + es;
       var walker = 'EnemyWalker' + es;
       var flyer = 'EnemyFlyer' + es;
-      code.lda(eb); // type
+      lda(eb); // type
       code.and_r(R.A);
       code.jp(skip, 'z');
-      code.lda(eb + 4);
+      lda(eb + 4);
       code.inc_a();
       sta(eb + 4);
       code.cp_n(16);
       code.jp(skip, 'c');
       code.xor_r(R.A);
       sta(eb + 4);
-      code.lda(eb);
+      lda(eb);
       code.cp_n(1);
       code.jp(walker, 'z');
       code.cp_n(2);
@@ -720,20 +720,20 @@
       // Chaser: move one tile toward the hero.
       lda(V.PLAYER_X);
       code.ld_r_r(R.B, R.A);
-      code.lda(eb + 1);
+      lda(eb + 1);
       code.cp_r(R.B);
       code.jp(skip, 'z');
       code.jp('EnemyChaseRight' + es, 'c');
       code.cp_n(1);
       code.jp(skip, 'c');
-      code.lda(eb + 1);
+      lda(eb + 1);
       code.dec_a();
       sta(eb + 1);
       code.xor_r(R.A);
       sta(eb + 3);
       code.jp(skip);
       code.label('EnemyChaseRight' + es);
-      code.lda(eb + 1);
+      lda(eb + 1);
       code.cp_n(GBM.Model.LEVEL_WIDTH - 1);
       code.jp(skip, 'z');
       code.inc_a();
@@ -744,10 +744,10 @@
 
       // Walker: horizontal edge bounce.
       code.label(walker);
-      code.lda(eb + 3);
+      lda(eb + 3);
       code.and_r(R.A);
       code.jp('EnemyWalkerLeft' + es, 'z');
-      code.lda(eb + 1);
+      lda(eb + 1);
       code.cp_n(GBM.Model.LEVEL_WIDTH - 1);
       code.jp('EnemyWalkerFlipLeft' + es, 'z');
       code.inc_a();
@@ -758,7 +758,7 @@
       sta(eb + 3);
       code.jp(skip);
       code.label('EnemyWalkerLeft' + es);
-      code.lda(eb + 1);
+      lda(eb + 1);
       code.and_r(R.A);
       code.jp('EnemyWalkerFlipRight' + es, 'z');
       code.dec_a();
@@ -771,10 +771,10 @@
 
       // Flyer: vertical bounce.
       code.label(flyer);
-      code.lda(eb + 3);
+      lda(eb + 3);
       code.and_r(R.A);
       code.jp('EnemyFlyerUp' + es, 'z');
-      code.lda(eb + 2);
+      lda(eb + 2);
       code.cp_n(GBM.Model.LEVEL_HEIGHT - 1);
       code.jp('EnemyFlyerFlipUp' + es, 'z');
       code.inc_a();
@@ -785,7 +785,7 @@
       sta(eb + 3);
       code.jp(skip);
       code.label('EnemyFlyerUp' + es);
-      code.lda(eb + 2);
+      lda(eb + 2);
       code.and_r(R.A);
       code.jp('EnemyFlyerFlipDown' + es, 'z');
       code.dec_a();
@@ -801,15 +801,15 @@
     for (var ec = 0; ec < ENEMY_SLOTS; ec++) {
       var cb = ENEMY_DATA + ec * ENEMY_RECORD;
       var colSkip = 'EnemyColSkip' + ec;
-      code.lda(cb);
+      lda(cb);
       code.and_r(R.A);
       code.jp(colSkip, 'z');
-      code.lda(cb + 1);
+      lda(cb + 1);
       code.ld_r_r(R.B, R.A);
       lda(V.PLAYER_X);
       code.cp_r(R.B);
       code.jp(colSkip, 'nz');
-      code.lda(cb + 2);
+      lda(cb + 2);
       code.ld_r_r(R.B, R.A);
       lda(V.PLAYER_Y);
       code.cp_r(R.B);
@@ -1332,7 +1332,7 @@
       lda(V.GAME_STATE);
       code.cp_n(1);
       code.jp(rhidden, 'nz');
-      code.lda(rb);
+      lda(rb);
       code.and_r(R.A);
       code.jp(rhidden, 'z');
       lda(rb + 2); // y
