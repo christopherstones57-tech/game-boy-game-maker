@@ -13,6 +13,10 @@
   var audioSupported = true;
   var audioUserDisabled = false;
   var keys = { left: false, right: false, up: false, down: false, jump: false };
+  var kbdKeys = { left: false, right: false, up: false, down: false, jump: false };
+  var padKeys = { left: false, right: false, up: false, down: false, jump: false };
+  var touchKeys = Object.create(null);
+  var pointerKeys = Object.create(null);
   var game = null;
   var buildState = { result: null, error: null };
   var buildTimer = null;
@@ -410,23 +414,8 @@
       toast('Preview sound on.');
     });
 
-    bindHold(dom.upBtn, 'up');
-    bindHold(dom.downBtn, 'down');
-    bindHold(dom.leftBtn, 'left');
-    bindHold(dom.rightBtn, 'right');
-
-    dom.startBtn.addEventListener('pointerdown', function () {
-      keys.jump = true;
-      dom.startBtn.classList.add('held');
-      if (game.mode === 'playing') game.jumpQueued = true;
-    });
-    var releaseStart = function () {
-      keys.jump = false;
-      dom.startBtn.classList.remove('held');
-    };
-    dom.startBtn.addEventListener('pointerup', releaseStart);
-    dom.startBtn.addEventListener('pointercancel', releaseStart);
-    dom.startBtn.addEventListener('lostpointercapture', releaseStart);
+    setupGameControls();
+    setupInputProtection();
 
     dom.startBtn.addEventListener('click', function () {
       if (game.mode !== 'playing') startGame();
@@ -438,17 +427,10 @@
 
     global.addEventListener('keydown', onKeyDown);
     global.addEventListener('keyup', onKeyUp);
-    global.addEventListener('blur', function () {
-      keys.left = false;
-      keys.right = false;
-      keys.up = false;
-      keys.down = false;
-      keys.jump = false;
-      dom.upBtn.classList.remove('held');
-      dom.downBtn.classList.remove('held');
-      dom.leftBtn.classList.remove('held');
-      dom.rightBtn.classList.remove('held');
-      dom.startBtn.classList.remove('held');
+    global.addEventListener('blur', resetInput);
+    global.addEventListener('pagehide', resetInput);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) resetInput();
     });
   }
 
@@ -1421,11 +1403,7 @@
     game.score = 0;
     game.lives = 3;
     game.moveDelay = 0;
-    keys.left = false;
-    keys.right = false;
-    keys.up = false;
-    keys.down = false;
-    keys.jump = false;
+    resetInput();
     game.prevJump = false;
     game.prevUp = false;
     game.jumpQueued = false;
@@ -1842,24 +1820,205 @@
   // ------------------------------------------------------------------
   // Preview input
   // ------------------------------------------------------------------
-  function bindHold(button, keyName) {
-    function press(event) {
-      if (event) event.preventDefault();
-      keys[keyName] = true;
-      button.classList.add('held');
-      try {
-        if (event && button.setPointerCapture) button.setPointerCapture(event.pointerId);
-      } catch (err) { /* pointer capture is optional */ }
+  function controlKeyForElement(el) {
+    if (!el || !el.closest) return null;
+    var btn = el.closest('#upBtn, #downBtn, #leftBtn, #rightBtn, #startBtn');
+    if (!btn) return null;
+    if (btn === dom.upBtn) return 'up';
+    if (btn === dom.downBtn) return 'down';
+    if (btn === dom.leftBtn) return 'left';
+    if (btn === dom.rightBtn) return 'right';
+    if (btn === dom.startBtn) return 'jump';
+    return null;
+  }
+
+  function isGameControlTarget(target) {
+    return !!(target && target.closest && target.closest('#upBtn, #downBtn, #leftBtn, #rightBtn, #startBtn'));
+  }
+
+  function syncHeldKeys() {
+    keys.left = kbdKeys.left || padKeys.left;
+    keys.right = kbdKeys.right || padKeys.right;
+    keys.up = kbdKeys.up || padKeys.up;
+    keys.down = kbdKeys.down || padKeys.down;
+    keys.jump = kbdKeys.jump || padKeys.jump;
+  }
+
+  function refreshPadKeys() {
+    padKeys.left = false;
+    padKeys.right = false;
+    padKeys.up = false;
+    padKeys.down = false;
+    padKeys.jump = false;
+    var id;
+    for (id in touchKeys) {
+      if (touchKeys[id]) padKeys[touchKeys[id]] = true;
     }
-    function release() {
-      keys[keyName] = false;
-      button.classList.remove('held');
+    for (id in pointerKeys) {
+      if (pointerKeys[id]) padKeys[pointerKeys[id]] = true;
     }
-    button.addEventListener('pointerdown', press);
-    button.addEventListener('pointerup', release);
-    button.addEventListener('pointercancel', release);
-    button.addEventListener('lostpointercapture', release);
-    button.addEventListener('contextmenu', function (event) { event.preventDefault(); });
+    if (dom.upBtn) {
+      dom.upBtn.classList.toggle('held', padKeys.up);
+      dom.downBtn.classList.toggle('held', padKeys.down);
+      dom.leftBtn.classList.toggle('held', padKeys.left);
+      dom.rightBtn.classList.toggle('held', padKeys.right);
+      dom.startBtn.classList.toggle('held', padKeys.jump);
+    }
+    syncHeldKeys();
+  }
+
+  function resetInput() {
+    kbdKeys.left = false;
+    kbdKeys.right = false;
+    kbdKeys.up = false;
+    kbdKeys.down = false;
+    kbdKeys.jump = false;
+    padKeys.left = false;
+    padKeys.right = false;
+    padKeys.up = false;
+    padKeys.down = false;
+    padKeys.jump = false;
+    var id;
+    for (id in touchKeys) delete touchKeys[id];
+    for (id in pointerKeys) delete pointerKeys[id];
+    syncHeldKeys();
+    if (dom.upBtn) {
+      dom.upBtn.classList.remove('held');
+      dom.downBtn.classList.remove('held');
+      dom.leftBtn.classList.remove('held');
+      dom.rightBtn.classList.remove('held');
+      dom.startBtn.classList.remove('held');
+    }
+  }
+
+  function pressPadKey(key) {
+    if (key === 'jump' && game && game.mode === 'playing') {
+      game.jumpQueued = true;
+      keys.jump = true;
+    }
+  }
+
+  function setupInputProtection() {
+    function editableTarget(target) {
+      if (!target) return false;
+      if (target.isContentEditable) return true;
+      var tag = target.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA';
+    }
+
+    // No text-selection callouts (Copy, Look Up, Translate) on the UI chrome.
+    document.addEventListener('selectstart', function (event) {
+      if (editableTarget(event.target)) return;
+      if (event.cancelable) event.preventDefault();
+    });
+    document.addEventListener('contextmenu', function (event) {
+      if (editableTarget(event.target)) return;
+      event.preventDefault();
+    });
+
+    // Horizontal-only drags should not slide the page sideways.
+    var slideX = 0;
+    var slideY = 0;
+    document.addEventListener('touchstart', function (event) {
+      if (event.touches.length !== 1) return;
+      slideX = event.touches[0].clientX;
+      slideY = event.touches[0].clientY;
+    }, { passive: true });
+    document.addEventListener('touchmove', function (event) {
+      if (event.defaultPrevented || event.touches.length !== 1) return;
+      var touch = event.touches[0];
+      var dx = touch.clientX - slideX;
+      var dy = touch.clientY - slideY;
+      slideX = touch.clientX;
+      slideY = touch.clientY;
+      if (Math.abs(dx) <= Math.abs(dy)) return;
+      var target = event.target;
+      if (target && target.closest && target.closest('input, textarea, select, .level-scroll')) return;
+      if (event.cancelable) event.preventDefault();
+    }, { passive: false });
+  }
+
+  function setupGameControls() {
+    var controls = [dom.upBtn, dom.downBtn, dom.leftBtn, dom.rightBtn, dom.startBtn];
+    controls.forEach(function (btn) {
+      if (!btn) return;
+      btn.addEventListener('contextmenu', function (event) { event.preventDefault(); });
+      btn.addEventListener('pointerdown', function (event) {
+        if (event.pointerType === 'touch') return; // touch events below handle multi-touch
+        if (event.button !== undefined && event.button !== 0) return;
+        var key = controlKeyForElement(event.target);
+        if (!key) return;
+        if (game && game.mode === 'playing') event.preventDefault();
+        pointerKeys[event.pointerId] = key;
+        pressPadKey(key);
+        refreshPadKeys();
+        try { btn.setPointerCapture(event.pointerId); } catch (err) { /* optional */ }
+      });
+    });
+
+    document.addEventListener('pointermove', function (event) {
+      if (event.pointerType === 'touch') return;
+      if (!Object.prototype.hasOwnProperty.call(pointerKeys, event.pointerId)) return;
+      var key = controlKeyForElement(document.elementFromPoint(event.clientX, event.clientY));
+      if (pointerKeys[event.pointerId] !== key) {
+        pointerKeys[event.pointerId] = key;
+        pressPadKey(key);
+        refreshPadKeys();
+      }
+    });
+    function endPointer(event) {
+      if (event.pointerType === 'touch') return;
+      if (!Object.prototype.hasOwnProperty.call(pointerKeys, event.pointerId)) return;
+      delete pointerKeys[event.pointerId];
+      refreshPadKeys();
+    }
+    document.addEventListener('pointerup', endPointer);
+    document.addEventListener('pointercancel', endPointer);
+
+    document.addEventListener('touchstart', function (event) {
+      var handled = false;
+      for (var i = 0; i < event.changedTouches.length; i++) {
+        var touch = event.changedTouches[i];
+        var key = controlKeyForElement(touch.target);
+        if (!key) continue;
+        touchKeys[touch.identifier] = key;
+        pressPadKey(key);
+        handled = true;
+      }
+      if (!handled) return;
+      refreshPadKeys();
+      if (game && game.mode === 'playing') event.preventDefault();
+    }, { passive: false });
+
+    document.addEventListener('touchmove', function (event) {
+      var handled = false;
+      for (var i = 0; i < event.changedTouches.length; i++) {
+        var touch = event.changedTouches[i];
+        if (!Object.prototype.hasOwnProperty.call(touchKeys, touch.identifier)) continue;
+        handled = true;
+        var key = controlKeyForElement(document.elementFromPoint(touch.clientX, touch.clientY));
+        if (touchKeys[touch.identifier] !== key) {
+          touchKeys[touch.identifier] = key;
+          pressPadKey(key);
+        }
+      }
+      if (!handled) return;
+      refreshPadKeys();
+      if (event.cancelable) event.preventDefault();
+    }, { passive: false });
+
+    function endTouch(event) {
+      var handled = false;
+      for (var i = 0; i < event.changedTouches.length; i++) {
+        var touch = event.changedTouches[i];
+        if (!Object.prototype.hasOwnProperty.call(touchKeys, touch.identifier)) continue;
+        delete touchKeys[touch.identifier];
+        handled = true;
+      }
+      if (handled) refreshPadKeys();
+    }
+    document.addEventListener('touchend', endTouch);
+    document.addEventListener('touchcancel', endTouch);
   }
 
   function isTypingTarget(target) {
@@ -1878,21 +2037,23 @@
 
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       if (game.mode === 'playing') {
-        if (event.key === 'ArrowLeft') keys.left = true;
-        else if (event.key === 'ArrowRight') keys.right = true;
-        else if (event.key === 'ArrowUp') keys.up = true;
-        else keys.down = true;
+        if (event.key === 'ArrowLeft') kbdKeys.left = true;
+        else if (event.key === 'ArrowRight') kbdKeys.right = true;
+        else if (event.key === 'ArrowUp') kbdKeys.up = true;
+        else kbdKeys.down = true;
+        syncHeldKeys();
         event.preventDefault();
       }
       return;
     }
 
     if (event.code === 'Space' || event.key === 'Enter') {
-      if (isInteractiveTarget(event.target)) return; // let focused buttons work normally
+      if (isInteractiveTarget(event.target) && !isGameControlTarget(event.target)) return;
       event.preventDefault();
       if (game.mode === 'playing') {
-        keys.jump = true;
-        game.jumpQueued = true;
+        kbdKeys.jump = true;
+        syncHeldKeys();
+        if (!event.repeat) game.jumpQueued = true;
       } else {
         startGame();
       }
@@ -1902,8 +2063,9 @@
     if (event.code === 'KeyA') {
       event.preventDefault();
       if (game.mode === 'playing') {
-        keys.jump = true;
-        game.jumpQueued = true;
+        kbdKeys.jump = true;
+        syncHeldKeys();
+        if (!event.repeat) game.jumpQueued = true;
       } else {
         startGame();
       }
@@ -1911,11 +2073,12 @@
   }
 
   function onKeyUp(event) {
-    if (event.key === 'ArrowLeft') keys.left = false;
-    if (event.key === 'ArrowRight') keys.right = false;
-    if (event.key === 'ArrowUp') keys.up = false;
-    if (event.key === 'ArrowDown') keys.down = false;
-    if (event.code === 'Space' || event.key === 'Enter' || event.code === 'KeyA') keys.jump = false;
+    if (event.key === 'ArrowLeft') kbdKeys.left = false;
+    if (event.key === 'ArrowRight') kbdKeys.right = false;
+    if (event.key === 'ArrowUp') kbdKeys.up = false;
+    if (event.key === 'ArrowDown') kbdKeys.down = false;
+    if (event.code === 'Space' || event.key === 'Enter' || event.code === 'KeyA') kbdKeys.jump = false;
+    syncHeldKeys();
   }
 
   function toast(message) {

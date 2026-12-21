@@ -21,14 +21,16 @@
   color-scheme: dark;
 }
 
-* { box-sizing: border-box; }
+* { box-sizing: border-box; -webkit-touch-callout: none; }
 
 html {
   scroll-behavior: smooth;
   background: var(--bg);
+  width: 100%;
   overflow-x: hidden;
   overscroll-behavior: none;
   -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
@@ -36,7 +38,10 @@ body {
   min-height: 100vh;
   overflow-x: hidden;
   overscroll-behavior: none;
-  touch-action: pan-y pinch-zoom;
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   background:
     radial-gradient(900px 480px at 85% -10%, rgba(185, 239, 99, 0.13), transparent 64%),
     radial-gradient(700px 500px at -10% 35%, rgba(255, 184, 77, 0.08), transparent 62%),
@@ -47,6 +52,12 @@ body {
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+input[type="text"], textarea, [contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
 }
 
 /* Hide the host-injected preview badge. */
