@@ -399,11 +399,11 @@
     });
 
     dom.artEraseBlocksBtn.addEventListener('click', function () {
-      fillAllBlocks(0, 'All block tiles erased. Paint them back in from scratch.');
+      fillAllBlocks(0, 'All block tiles erased.');
     });
 
     dom.artFillBlocksBtn.addEventListener('click', function () {
-      fillAllBlocks(1, 'All block tiles filled with the primary ink. Tap pixels to carve details back in.');
+      fillAllBlocks(1, 'All block tiles filled with the primary ink. Tap pixels to carve details.');
     });
 
     dom.exportBtn.addEventListener('click', exportRom);
@@ -1138,6 +1138,13 @@
     return keys;
   }
 
+  function isBlockAsset(key) {
+    for (var i = 0; i < ART_ASSETS.length; i++) {
+      if (ART_ASSETS[i].key === key) return !!ART_ASSETS[i].block;
+    }
+    return false;
+  }
+
   // Set every pixel of every block tile (solid, platform, ... game complete) to one ink.
   function fillAllBlocks(ink, message) {
     var keys = blockArtKeys();
@@ -1148,9 +1155,16 @@
         for (var x = 0; x < 8; x++) grid[y][x] = ink;
       }
     }
+    // Open a block tile right away, so the change is visible even when a hero or enemy frame was showing.
+    var switched = false;
+    if (!isBlockAsset(state.artAsset) && keys.length) {
+      state.artAsset = keys[0];
+      dom.artAsset.value = state.artAsset;
+      switched = true;
+    }
     renderArtGrid();
     refreshModel();
-    toast(message);
+    toast(switched ? message + ' Now editing ' + artAssetLabel(state.artAsset) + '.' : message);
   }
 
   // ------------------------------------------------------------------
