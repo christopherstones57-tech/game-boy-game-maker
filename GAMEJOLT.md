@@ -1,6 +1,19 @@
 # Game Jolt publishing
 
-The repository is wired to build a browser build and upload it to Game Jolt from GitHub Actions.
+The game is live at <https://gamejolt.com/games/game-boy-game-maker/1133972> (Early Access, All Ages). The repository is wired to build a browser build and upload it to Game Jolt from GitHub Actions.
+
+## Live on Game Jolt
+
+| Item | Value |
+| --- | --- |
+| Game page | <https://gamejolt.com/games/game-boy-game-maker/1133972> (game ID `1133972`) |
+| Package | Game Boy Game Maker (`1167775`), free |
+| Release | `0.1.0`, published with a Browser **HTML** build at 1000×750 |
+| Maturity | All Ages |
+| Artwork | thumbnail, header and both 1280×720 in-context screenshots uploaded |
+| Repository secrets | `GAMEJOLT_GAME_ID` and `GAMEJOLT_PACKAGE_ID` set; `GJPUSH_TOKEN` still to add |
+
+The published browser build was uploaded in the Game Jolt dashboard from the ZIP the workflow builds (the `gamejolt-browser-build` artifact). Adding `GJPUSH_TOKEN` as the third repository secret switches automatic uploads on for every future push to `main`.
 
 ## What the workflow does
 
@@ -15,27 +28,29 @@ The workflow stays green without secrets: it publishes the artifacts and prints 
 
 ## One-time Game Jolt setup
 
-1. Create the game page at <https://gamejolt.com/dashboard/games/add>.
+Steps 1–4 and 6 are done; adding `GJPUSH_TOKEN` in step 5 is all that remains for automatic uploads.
+
+1. Game page — created at <https://gamejolt.com/dashboard/games/add>.
    - **Title:** Game Boy Game Maker
    - **Short description / tagline:** Make a tiny Game Boy game in your browser, preview it, and export a real 32 KB `.gb` ROM.
-   - **Maturity rating:** All Ages.
+   - **Maturity rating:** All Ages. Every game needs one before it can be published (Maturity tab → All Ages → Save Maturity Details, then Publish in the sidebar).
    - **Tags:** `#gameboy`, `#pixelart`, `#gamedev`, `#chiptune`, `#platformer`, `#retro`, `#8bit`, `#maker`.
-2. Upload the artwork on the game's **Design** tab:
+2. Artwork — uploaded on the game's **Design** tab:
    - **Thumbnail (required):** `artwork/gamejolt-thumbnail.png` — 1280×720, 16:9, PNG.
    - **Header (highly recommended):** `artwork/gamejolt-header.png` — 1280×320, 4:1, PNG.
    - **In-context shots (optional but recommended):** `artwork/gamejolt-screenshot-editor.png` and `artwork/gamejolt-screenshot-play.png` — both 1280×720.
-3. On the game's **Builds & Files / Packages** page, create a package (for example, **Browser build**) and note its numeric **package ID** from the page URL.
-4. Note the numeric **game ID** from the game's manage page URL.
-5. Obtain a **GJPush service API token**. GJPush is Game Jolt's experimental upload CLI and reads the token from `GJPUSH_TOKEN`, `--token`, or `~/.gj/credentials.json`. If your Game Jolt dashboard shows a GJPush / service API token, copy it; otherwise the CLI README says tester tokens are issued by Game Jolt (yariv@gamejolt.com). A normal Game API game token is not the same thing.
-6. Add the three repository secrets at <https://github.com/christopherstones57-tech/game-boy-game-maker/settings/secrets/actions>:
+3. Package — created on the game's **Packages** page: **Game Boy Game Maker**, free, package ID `1167775`.
+4. Game ID — `1133972`, from the game's manage page URL.
+5. **GJPush service API token** — still needed. GJPush is Game Jolt's experimental upload CLI and reads the token from `GJPUSH_TOKEN`, `--token`, or `~/.gj/credentials.json`. Its README says tokens are handed out by Game Jolt (yariv@gamejolt.com), and the dashboard does not show one. A normal Game API private key is *not* the same thing: sending it as `Authorization` to `/service-api/push/me` returns "Authorization token is invalid".
+6. Repository secrets — add at <https://github.com/christopherstones57-tech/game-boy-game-maker/settings/secrets/actions>:
 
-   | Secret | Value |
-   | --- | --- |
-   | `GJPUSH_TOKEN` | GJPush service API token |
-   | `GAMEJOLT_GAME_ID` | numeric game ID |
-   | `GAMEJOLT_PACKAGE_ID` | numeric package ID |
+   | Secret | Value | State |
+   | --- | --- | --- |
+   | `GJPUSH_TOKEN` | GJPush service API token | **not set** |
+   | `GAMEJOLT_GAME_ID` | `1133972` | set |
+   | `GAMEJOLT_PACKAGE_ID` | `1167775` | set |
 
-7. Push to `main`, or run **Actions → Publish to Game Jolt** manually. The optional `release` input overrides the release version; automatic runs use `0.1.<run number>` so every upload has its own semver release.
+7. Push to `main`, or run **Actions → Publish to Game Jolt** manually. The optional `release` input overrides the release version; automatic runs use `0.1.<run number>` so every upload has its own semver release. With `GJPUSH_TOKEN` empty the workflow still runs green and prints a notice naming the missing secrets.
 
 ## Browser build settings
 
@@ -48,7 +63,7 @@ The studio is responsive and scrolls inside the embed. GJPush uploads the build 
 
 ## Manual fallback
 
-If GJPush is unavailable, open the latest workflow run, download the `gamejolt-browser-build` artifact, and upload `game-boy-game-maker-gamejolt.zip` manually through **Builds & Files → Upload Browser Build → HTML**.
+If GJPush is unavailable, open the latest workflow run, download the `gamejolt-browser-build` artifact, and upload `game-boy-game-maker-gamejolt.zip` manually through the release's **Upload Browser Build** file input. This is how release `0.1.0` went live: after the ZIP is selected, fill in **Width** `1000` and **Height** `750`, click **Publish Release** and confirm, then publish the game page itself from the manage page's **Publish** button (it stays disabled until the Maturity rating is saved).
 
 ## Listing copy
 

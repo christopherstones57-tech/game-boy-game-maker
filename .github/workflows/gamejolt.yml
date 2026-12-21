@@ -131,4 +131,8 @@ jobs:
       - name: Note missing Game Jolt secrets
         if: env.GJPUSH_TOKEN == '' || env.GAMEJOLT_GAME_ID == '' || env.GAMEJOLT_PACKAGE_ID == ''
         run: |
-          echo "::notice::Add GJPUSH_TOKEN, GAMEJOLT_GAME_ID and GAMEJOLT_PACKAGE_ID repository secrets (see GAMEJOLT.md) to enable automatic Game Jolt uploads. The browser ZIP and artwork are attached to this run as artifacts."
+          missing=""
+          for name in GJPUSH_TOKEN GAMEJOLT_GAME_ID GAMEJOLT_PACKAGE_ID; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          echo "::notice::Missing Game Jolt repository secrets:$missing. Add them in Settings → Secrets and variables → Actions (see GAMEJOLT.md) to enable automatic Game Jolt uploads. The browser ZIP and artwork are attached to this run as artifacts."
