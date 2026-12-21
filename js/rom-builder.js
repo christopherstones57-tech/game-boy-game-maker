@@ -833,6 +833,22 @@
     code.scf();
     code.ret();
 
+    // Carry set when (B = row, C = column) is a solid block or off the map.
+    // B and C are preserved, so callers can reuse the candidate cell.
+    code.label('IsWallAtBC');
+    code.ld_a_b();
+    code.cp_n(GBM.Model.LEVEL_HEIGHT);
+    code.jp('IsWallYes', 'nc');
+    code.ld_a_c();
+    code.cp_n(GBM.Model.LEVEL_WIDTH);
+    code.jp('IsWallYes', 'nc');
+    code.call('GetMapTile');
+    code.call('IsSolidCode');
+    code.ret();
+    code.label('IsWallYes');
+    code.scf();
+    code.ret();
+
     // ------------------------------------------------------------------
     // Enemies: 8 records of [type, x, y, dir, timer] at ENEMY_DATA.
     // ------------------------------------------------------------------
@@ -868,7 +884,7 @@
       code.cp_n(5);
       code.jp(sprinter, 'z');
 
-      // Hunter: move one tile up or down toward the hero.
+      // Hunter: move one tile up or down toward the hero, bouncing off walls.
       code.label(hunter);
       lda(V.PLAYER_Y);
       code.ld_r_r(R.B, R.A);
@@ -876,25 +892,67 @@
       code.cp_r(R.B);
       code.jp(skip, 'z');
       code.jp('EnemyHunterDown' + es, 'c');
-      code.cp_n(1);
-      code.jp(skip, 'c');
+      // Hero is above: try one tile up.
+      lda(eb + 2);
+      code.dec_a();
+      code.ld_r_r(R.B, R.A);
+      lda(eb + 1);
+      code.ld_r_r(R.C, R.A);
+      code.call('IsWallAtBC');
+      code.jp('EnemyHunterBounceDown' + es, 'c');
       lda(eb + 2);
       code.dec_a();
       sta(eb + 2);
       code.xor_r(R.A);
       sta(eb + 3);
       code.jp(skip);
+      code.label('EnemyHunterBounceDown' + es);
+      lda(eb + 2);
+      code.inc_a();
+      code.ld_r_r(R.B, R.A);
+      lda(eb + 1);
+      code.ld_r_r(R.C, R.A);
+      code.call('IsWallAtBC');
+      code.jp('EnemyHunterBounceDownStay' + es, 'c');
+      lda(eb + 2);
+      code.inc_a();
+      sta(eb + 2);
+      code.label('EnemyHunterBounceDownStay' + es);
+      ldA(1);
+      sta(eb + 3);
+      code.jp(skip);
+      // Hero is below: try one tile down.
       code.label('EnemyHunterDown' + es);
       lda(eb + 2);
-      code.cp_n(GBM.Model.LEVEL_HEIGHT - 1);
-      code.jp(skip, 'z');
+      code.inc_a();
+      code.ld_r_r(R.B, R.A);
+      lda(eb + 1);
+      code.ld_r_r(R.C, R.A);
+      code.call('IsWallAtBC');
+      code.jp('EnemyHunterBounceUp' + es, 'c');
+      lda(eb + 2);
       code.inc_a();
       sta(eb + 2);
       ldA(1);
       sta(eb + 3);
       code.jp(skip);
+      code.label('EnemyHunterBounceUp' + es);
+      lda(eb + 2);
+      code.dec_a();
+      code.ld_r_r(R.B, R.A);
+      lda(eb + 1);
+      code.ld_r_r(R.C, R.A);
+      code.call('IsWallAtBC');
+      code.jp('EnemyHunterBounceUpStay' + es, 'c');
+      lda(eb + 2);
+      code.dec_a();
+      sta(eb + 2);
+      code.label('EnemyHunterBounceUpStay' + es);
+      code.xor_r(R.A);
+      sta(eb + 3);
+      code.jp(skip);
 
-      // Chaser: move one tile toward the hero.
+      // Chaser: move one tile toward the hero, bouncing off walls.
       code.label(chaser);
       lda(V.PLAYER_X);
       code.ld_r_r(R.B, R.A);
@@ -902,70 +960,143 @@
       code.cp_r(R.B);
       code.jp(skip, 'z');
       code.jp('EnemyChaseRight' + es, 'c');
-      code.cp_n(1);
-      code.jp(skip, 'c');
+      // Hero is to the left: try one tile left.
+      lda(eb + 1);
+      code.dec_a();
+      code.ld_r_r(R.C, R.A);
+      lda(eb + 2);
+      code.ld_r_r(R.B, R.A);
+      code.call('IsWallAtBC');
+      code.jp('EnemyChaseBounceRight' + es, 'c');
       lda(eb + 1);
       code.dec_a();
       sta(eb + 1);
       code.xor_r(R.A);
       sta(eb + 3);
       code.jp(skip);
+      code.label('EnemyChaseBounceRight' + es);
+      lda(eb + 1);
+      code.inc_a();
+      code.ld_r_r(R.C, R.A);
+      lda(eb + 2);
+      code.ld_r_r(R.B, R.A);
+      code.call('IsWallAtBC');
+      code.jp('EnemyChaseBounceRightStay' + es, 'c');
+      lda(eb + 1);
+      code.inc_a();
+      sta(eb + 1);
+      code.label('EnemyChaseBounceRightStay' + es);
+      ldA(1);
+      sta(eb + 3);
+      code.jp(skip);
+      // Hero is to the right: try one tile right.
       code.label('EnemyChaseRight' + es);
       lda(eb + 1);
-      code.cp_n(GBM.Model.LEVEL_WIDTH - 1);
-      code.jp(skip, 'z');
+      code.inc_a();
+      code.ld_r_r(R.C, R.A);
+      lda(eb + 2);
+      code.ld_r_r(R.B, R.A);
+      code.call('IsWallAtBC');
+      code.jp('EnemyChaseBounceLeft' + es, 'c');
+      lda(eb + 1);
       code.inc_a();
       sta(eb + 1);
       ldA(1);
       sta(eb + 3);
       code.jp(skip);
+      code.label('EnemyChaseBounceLeft' + es);
+      lda(eb + 1);
+      code.dec_a();
+      code.ld_r_r(R.C, R.A);
+      lda(eb + 2);
+      code.ld_r_r(R.B, R.A);
+      code.call('IsWallAtBC');
+      code.jp('EnemyChaseBounceLeftStay' + es, 'c');
+      lda(eb + 1);
+      code.dec_a();
+      sta(eb + 1);
+      code.label('EnemyChaseBounceLeftStay' + es);
+      code.xor_r(R.A);
+      sta(eb + 3);
+      code.jp(skip);
 
-      // Sprinter: two tiles a step, bouncing at the edges.
+      // Sprinter: two tiles a step, bouncing off walls and the edges.
       code.label(sprinter);
       lda(eb + 3);
       code.and_r(R.A);
       code.jp('EnemySprinterLeft' + es, 'z');
       lda(eb + 1);
+      code.inc_a();
+      code.ld_r_r(R.C, R.A);
+      lda(eb + 2);
+      code.ld_r_r(R.B, R.A);
+      code.call('IsWallAtBC');
+      code.jp('EnemySprinterFlipLeft' + es, 'c');
+      lda(eb + 1);
       code.add_a_n(2);
-      code.cp_n(GBM.Model.LEVEL_WIDTH);
-      code.jp('EnemySprinterRight' + es, 'nc');
+      code.ld_r_r(R.C, R.A);
+      lda(eb + 2);
+      code.ld_r_r(R.B, R.A);
+      code.call('IsWallAtBC');
+      code.jp('EnemySprinterStepRight' + es, 'c');
+      lda(eb + 1);
+      code.add_a_n(2);
       sta(eb + 1);
       code.jp(skip);
-      code.label('EnemySprinterRight' + es);
-      ldA(GBM.Model.LEVEL_WIDTH - 1);
+      code.label('EnemySprinterStepRight' + es);
+      lda(eb + 1);
+      code.inc_a();
       sta(eb + 1);
+      code.label('EnemySprinterFlipLeft' + es);
       code.xor_r(R.A);
       sta(eb + 3);
       code.jp(skip);
       code.label('EnemySprinterLeft' + es);
       lda(eb + 1);
+      code.dec_a();
+      code.ld_r_r(R.C, R.A);
+      lda(eb + 2);
+      code.ld_r_r(R.B, R.A);
+      code.call('IsWallAtBC');
+      code.jp('EnemySprinterFlipRight' + es, 'c');
+      lda(eb + 1);
       code.sub_n(2);
-      code.jp('EnemySprinterLeftHit' + es, 'c');
+      code.ld_r_r(R.C, R.A);
+      lda(eb + 2);
+      code.ld_r_r(R.B, R.A);
+      code.call('IsWallAtBC');
+      code.jp('EnemySprinterStepLeft' + es, 'c');
+      lda(eb + 1);
+      code.sub_n(2);
       sta(eb + 1);
       code.jp(skip);
-      code.label('EnemySprinterLeftHit' + es);
-      code.xor_r(R.A);
+      code.label('EnemySprinterStepLeft' + es);
+      lda(eb + 1);
+      code.dec_a();
       sta(eb + 1);
+      code.label('EnemySprinterFlipRight' + es);
       ldA(1);
       sta(eb + 3);
       code.jp(skip);
 
-      // Bouncer: bounces around diagonally (dir bit 0 = right, bit 1 = down).
+      // Bouncer: bounces diagonally off solid blocks and the edges (dir bit 0 = right, bit 1 = down).
       code.label(bouncer);
       lda(eb + 3);
       code.bit_a(0);
       code.jp('EnemyBounceLeft' + es, 'z');
       lda(eb + 1);
-      code.cp_n(GBM.Model.LEVEL_WIDTH - 1);
-      code.jp('EnemyBounceFlipX' + es, 'z');
       code.inc_a();
-      sta(eb + 1);
-      code.jp('EnemyBounceY' + es);
+      code.jp('EnemyBounceCheckX' + es);
       code.label('EnemyBounceLeft' + es);
       lda(eb + 1);
-      code.and_r(R.A);
-      code.jp('EnemyBounceFlipX' + es, 'z');
       code.dec_a();
+      code.label('EnemyBounceCheckX' + es);
+      code.ld_r_r(R.C, R.A);
+      lda(eb + 2);
+      code.ld_r_r(R.B, R.A);
+      code.call('IsWallAtBC');
+      code.jp('EnemyBounceFlipX' + es, 'c');
+      code.ld_a_c();
       sta(eb + 1);
       code.jp('EnemyBounceY' + es);
       code.label('EnemyBounceFlipX' + es);
@@ -977,16 +1108,18 @@
       code.bit_a(1);
       code.jp('EnemyBounceUp' + es, 'z');
       lda(eb + 2);
-      code.cp_n(GBM.Model.LEVEL_HEIGHT - 1);
-      code.jp('EnemyBounceFlipY' + es, 'z');
       code.inc_a();
-      sta(eb + 2);
-      code.jp(skip);
+      code.jp('EnemyBounceCheckY' + es);
       code.label('EnemyBounceUp' + es);
       lda(eb + 2);
-      code.and_r(R.A);
-      code.jp('EnemyBounceFlipY' + es, 'z');
       code.dec_a();
+      code.label('EnemyBounceCheckY' + es);
+      code.ld_r_r(R.B, R.A);
+      lda(eb + 1);
+      code.ld_r_r(R.C, R.A);
+      code.call('IsWallAtBC');
+      code.jp('EnemyBounceFlipY' + es, 'c');
+      code.ld_a_b();
       sta(eb + 2);
       code.jp(skip);
       code.label('EnemyBounceFlipY' + es);
@@ -995,14 +1128,19 @@
       sta(eb + 3);
       code.jp(skip);
 
-      // Walker: horizontal edge bounce.
+      // Walker: one tile sideways, bouncing off solid blocks and the edges.
       code.label(walker);
       lda(eb + 3);
       code.and_r(R.A);
       code.jp('EnemyWalkerLeft' + es, 'z');
       lda(eb + 1);
-      code.cp_n(GBM.Model.LEVEL_WIDTH - 1);
-      code.jp('EnemyWalkerFlipLeft' + es, 'z');
+      code.inc_a();
+      code.ld_r_r(R.C, R.A);
+      lda(eb + 2);
+      code.ld_r_r(R.B, R.A);
+      code.call('IsWallAtBC');
+      code.jp('EnemyWalkerFlipLeft' + es, 'c');
+      lda(eb + 1);
       code.inc_a();
       sta(eb + 1);
       code.jp(skip);
@@ -1012,8 +1150,13 @@
       code.jp(skip);
       code.label('EnemyWalkerLeft' + es);
       lda(eb + 1);
-      code.and_r(R.A);
-      code.jp('EnemyWalkerFlipRight' + es, 'z');
+      code.dec_a();
+      code.ld_r_r(R.C, R.A);
+      lda(eb + 2);
+      code.ld_r_r(R.B, R.A);
+      code.call('IsWallAtBC');
+      code.jp('EnemyWalkerFlipRight' + es, 'c');
+      lda(eb + 1);
       code.dec_a();
       sta(eb + 1);
       code.jp(skip);
@@ -1022,14 +1165,19 @@
       sta(eb + 3);
       code.jp(skip);
 
-      // Flyer: vertical bounce.
+      // Flyer: one tile up or down, bouncing off solid blocks and the edges.
       code.label(flyer);
       lda(eb + 3);
       code.and_r(R.A);
       code.jp('EnemyFlyerUp' + es, 'z');
       lda(eb + 2);
-      code.cp_n(GBM.Model.LEVEL_HEIGHT - 1);
-      code.jp('EnemyFlyerFlipUp' + es, 'z');
+      code.inc_a();
+      code.ld_r_r(R.B, R.A);
+      lda(eb + 1);
+      code.ld_r_r(R.C, R.A);
+      code.call('IsWallAtBC');
+      code.jp('EnemyFlyerFlipUp' + es, 'c');
+      lda(eb + 2);
       code.inc_a();
       sta(eb + 2);
       code.jp(skip);
@@ -1039,8 +1187,13 @@
       code.jp(skip);
       code.label('EnemyFlyerUp' + es);
       lda(eb + 2);
-      code.and_r(R.A);
-      code.jp('EnemyFlyerFlipDown' + es, 'z');
+      code.dec_a();
+      code.ld_r_r(R.B, R.A);
+      lda(eb + 1);
+      code.ld_r_r(R.C, R.A);
+      code.call('IsWallAtBC');
+      code.jp('EnemyFlyerFlipDown' + es, 'c');
+      lda(eb + 2);
       code.dec_a();
       sta(eb + 2);
       code.jp(skip);

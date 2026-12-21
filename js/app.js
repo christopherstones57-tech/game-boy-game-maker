@@ -1816,6 +1816,12 @@
     return game.map[y][x] | 0;
   }
 
+  // Out of bounds or a solid block: something a moving enemy bounces off.
+  function isWallAt(x, y) {
+    if (x < 0 || y < 0 || x >= GBM.Model.LEVEL_WIDTH || y >= GBM.Model.LEVEL_HEIGHT) return true;
+    return isSolidTile(mapCodeAt(x, y));
+  }
+
   function loadLevel(index) {
     game.levelIndex = index;
     game.map = cloneLevelCodes(model.levels[index]);
@@ -1981,48 +1987,71 @@
       if (enemy.timer < rate) continue;
       enemy.timer = 0;
 
-      if (enemy.type === 1) { // walker: crosses the screen and bounces at the edges
+      if (enemy.type === 1) { // walker: crosses the floor and bounces off solid blocks
         var tx = enemy.x + (enemy.dir ? 1 : -1);
-        if (tx < 0 || tx >= GBM.Model.LEVEL_WIDTH) enemy.dir = enemy.dir ? 0 : 1;
+        if (isWallAt(tx, enemy.y)) enemy.dir = enemy.dir ? 0 : 1;
         else enemy.x = tx;
-      } else if (enemy.type === 2) { // flyer: drifts up and down in its column
+      } else if (enemy.type === 2) { // flyer: drifts up and down, bouncing off solid blocks
         var fy = enemy.y + (enemy.dir ? 1 : -1);
-        if (fy < 0 || fy >= GBM.Model.LEVEL_HEIGHT) enemy.dir = enemy.dir ? 0 : 1;
+        if (isWallAt(enemy.x, fy)) enemy.dir = enemy.dir ? 0 : 1;
         else enemy.y = fy;
-      } else if (enemy.type === 4) { // bouncer: bounces around diagonally (bit 0 = right, bit 1 = down)
+      } else if (enemy.type === 4) { // bouncer: bounces diagonally off solid blocks and edges (bit 0 = right, bit 1 = down)
         var bx = enemy.x + (enemy.dir & 1 ? 1 : -1);
-        if (bx < 0 || bx >= GBM.Model.LEVEL_WIDTH) enemy.dir ^= 1;
+        if (isWallAt(bx, enemy.y)) enemy.dir ^= 1;
         else enemy.x = bx;
         var by = enemy.y + (enemy.dir & 2 ? 1 : -1);
-        if (by < 0 || by >= GBM.Model.LEVEL_HEIGHT) enemy.dir ^= 2;
+        if (isWallAt(enemy.x, by)) enemy.dir ^= 2;
         else enemy.y = by;
-      } else if (enemy.type === 5) { // sprinter: two tiles a step, bouncing at the edges
+      } else if (enemy.type === 5) { // sprinter: two tiles a step, bouncing off solid blocks and edges
         if (enemy.dir) {
-          enemy.x = Math.min(GBM.Model.LEVEL_WIDTH - 1, enemy.x + 2);
-          if (enemy.x >= GBM.Model.LEVEL_WIDTH - 1) enemy.dir = 0;
+          var sr1 = enemy.x + 1;
+          if (isWallAt(sr1, enemy.y)) {
+            enemy.dir = 0;
+          } else if (isWallAt(sr1 + 1, enemy.y)) {
+            enemy.x = sr1;
+            enemy.dir = 0;
+          } else {
+            enemy.x = sr1 + 1;
+          }
         } else {
-          enemy.x = Math.max(0, enemy.x - 2);
-          if (enemy.x <= 0) enemy.dir = 1;
+          var sl1 = enemy.x - 1;
+          if (isWallAt(sl1, enemy.y)) {
+            enemy.dir = 1;
+          } else if (isWallAt(sl1 - 1, enemy.y)) {
+            enemy.x = sl1;
+            enemy.dir = 1;
+          } else {
+            enemy.x = sl1 - 1;
+          }
         }
-      } else if (enemy.type === 6) { // hunter: follows the hero up and down
+      } else if (enemy.type === 6) { // hunter: follows the hero up and down, bouncing off solid blocks
         if (game.heroY > enemy.y) {
-          if (enemy.y < GBM.Model.LEVEL_HEIGHT - 1) {
+          if (isWallAt(enemy.x, enemy.y + 1)) {
+            if (!isWallAt(enemy.x, enemy.y - 1)) enemy.y--;
+            enemy.dir = 0;
+          } else {
             enemy.y++;
             enemy.dir = 1;
           }
         } else if (game.heroY < enemy.y) {
-          if (enemy.y > 0) {
+          if (isWallAt(enemy.x, enemy.y - 1)) {
+            if (!isWallAt(enemy.x, enemy.y + 1)) enemy.y++;
+            enemy.dir = 1;
+          } else {
             enemy.y--;
             enemy.dir = 0;
           }
         }
-      } else { // chaser: follows the hero horizontally
+      } else { // chaser: follows the hero horizontally, bouncing off solid blocks
         var dir = 0;
         if (game.heroX > enemy.x) dir = 1;
         else if (game.heroX < enemy.x) dir = -1;
         if (dir !== 0) {
           var cx = enemy.x + dir;
-          if (cx >= 0 && cx < GBM.Model.LEVEL_WIDTH) {
+          if (isWallAt(cx, enemy.y)) {
+            if (!isWallAt(enemy.x - dir, enemy.y)) enemy.x -= dir;
+            enemy.dir = dir > 0 ? 0 : 1;
+          } else {
             enemy.x = cx;
             enemy.dir = dir > 0 ? 1 : 0;
           }
