@@ -12,7 +12,7 @@
   var audioEnabled = false;
   var audioSupported = true;
   var audioUserDisabled = false;
-  var keys = { left: false, right: false };
+  var keys = { left: false, right: false, up: false, down: false };
   var game = null;
   var buildState = { result: null, error: null };
   var buildTimer = null;
@@ -22,6 +22,9 @@
   var bassSlotButtons = [];
   var bassPaletteButtons = [];
   var bassStepButtons = [];
+  var levelTabButtons = [];
+  var levelBrushButtons = [];
+  var tileCanvasCache = Object.create(null);
   var playerCells = [];
   var noteCells = [];
   var bgCanvas = null;
@@ -51,18 +54,25 @@
       bassNotes: GBM.Model.DEFAULT_BASS_NOTES.slice(),
       bassTriggers: GBM.Model.DEFAULT_BASS_TRIGGERS.slice(),
       bassSlot: 0,
+      levels: GBM.Model.defaultLevels(),
+      levelIndex: 0,
+      levelBrush: 1,
       playerGrid: GBM.Model.defaultPlayerGrid(),
       noteGrid: GBM.Model.defaultNoteGrid()
     };
 
     game = {
       mode: 'title',
-      playerX: 72,
+      win: false,
+      levelIndex: 0,
+      playerX: 1,
+      playerY: 12,
+      startX: 1,
+      startY: 12,
+      moveDelay: 0,
       score: 0,
       lives: 3,
-      notes: makeNotes(),
-      spawnTimer: 28,
-      randSeed: 0x3F
+      map: null
     };
 
     cacheDom();
@@ -83,6 +93,7 @@
     syncThemeButtons();
     syncDifficultyButtons();
     refreshModel();
+    buildLevelEditor();
     syncAudioUi();
     updateOverlay();
     updatePreviewCaption();
@@ -112,6 +123,12 @@
     dom.paceHelp = $('paceHelp');
     dom.notePalette = $('notePalette');
     dom.tuneGrid = $('tuneGrid');
+    dom.levelTabs = $('levelTabs');
+    dom.levelCanvas = $('levelCanvas');
+    dom.levelPalette = $('levelPalette');
+    dom.levelStatus = $('levelStatus');
+    dom.levelResetBtn = $('levelResetBtn');
+    dom.levelClearBtn = $('levelClearBtn');
     dom.bassSlots = $('bassSlots');
     dom.bassPalette = $('bassPalette');
     dom.bassGrid = $('bassGrid');
@@ -126,6 +143,8 @@
     dom.resetArtBtn = $('resetArtBtn');
     dom.previewCanvas = $('previewCanvas');
     dom.canvasOverlay = $('canvasOverlay');
+    dom.upBtn = $('upBtn');
+    dom.downBtn = $('downBtn');
     dom.leftBtn = $('leftBtn');
     dom.rightBtn = $('rightBtn');
     dom.startBtn = $('startBtn');
@@ -185,6 +204,7 @@
       bpm: state.bpm,
       bassNotes: state.bassNotes,
       bassTriggers: state.bassTriggers,
+      levels: state.levels,
       playerGrid: state.playerGrid,
       noteGrid: state.noteGrid
     };
@@ -197,7 +217,9 @@
     dom.titleCount.textContent = GBM.font.sanitizeTitle(state.title, TITLE_MAX).length + '/' + TITLE_MAX;
     dom.paceHelp.textContent = model.difficulty.blurb;
     dom.tempoValue.textContent = state.bpm + ' BPM';
+    tileCanvasCache = Object.create(null);
     bgDirty = true;
+    if (dom.levelCanvas) renderLevelEditor();
     scheduleBuild();
   }
 
@@ -264,6 +286,24 @@
       toast('Bass triggers cleared. Switch steps back on to bring the bass in.');
     });
 
+    dom.levelResetBtn.addEventListener('click', function () {
+      var defaults = GBM.Model.defaultLevels();
+      state.levels[state.levelIndex] = defaults[state.levelIndex];
+      renderLevelEditor();
+      refreshModel();
+      toast('Level ' + (state.levelIndex + 1) + ' reset to its default map.');
+    });
+
+    dom.levelClearBtn.addEventListener('click', function () {
+      var level = state.levels[state.levelIndex];
+      for (var y = 0; y < GBM.Model.LEVEL_HEIGHT; y++) {
+        for (var x = 0; x < GBM.Model.LEVEL_WIDTH; x++) level[y][x] = 0;
+      }
+      renderLevelEditor();
+      refreshModel();
+      toast('Level cleared. Paint a Start and an Exit to finish it.');
+    });
+
     dom.resetArtBtn.addEventListener('click', function () {
       state.playerGrid = GBM.Model.defaultPlayerGrid();
       state.noteGrid = GBM.Model.defaultNoteGrid();
@@ -286,7 +326,7 @@
         audioUserDisabled = true;
         audio.stopMusic();
         syncAudioUi();
-        toast('Preview sound off. Catch blips and music are muted.');
+        toast('Preview sound off. Note blips and music are muted.');
         return;
       }
       if (!unlockAudio(false)) {
@@ -302,6 +342,8 @@
       toast('Preview sound on.');
     });
 
+    bindHold(dom.upBtn, 'up');
+    bindHold(dom.downBtn, 'down');
     bindHold(dom.leftBtn, 'left');
     bindHold(dom.rightBtn, 'right');
 
@@ -318,6 +360,10 @@
     global.addEventListener('blur', function () {
       keys.left = false;
       keys.right = false;
+      keys.up = false;
+      keys.down = false;
+      dom.upBtn.classList.remove('held');
+      dom.downBtn.classList.remove('held');
       dom.leftBtn.classList.remove('held');
       dom.rightBtn.classList.remove('held');
     });
@@ -517,6 +563,237 @@
     });
   }
 
+  function getBgTileCanvas(tileIndex) {
+    var key = 'bg:' + tileIndex;
+    if (tileCanvasCache[key]) return tileCanvasCache[key];
+    var canvas = document.createElement('canvas');
+    canvas.width = 8;
+    canvas.height = 8;
+    var ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    var base = GBM.Model.LEVEL_TILE_BASE;
+    var offset = (tileIndex - base) * 16;
+    if (offset >= 0 && offset + 16 <= model.levelTiles.length) {
+      var shades = model.theme.bgShades;
+      for (var y = 0; y < 8; y++) {
+        var lo = model.levelTiles[offset + y * 2];
+        var hi = model.levelTiles[offset + y * 2 + 1];
+        for (var x = 0; x < 8; x++) {
+          var bit = 1 << (7 - x);
+          var value = (lo & bit ? 1 : 0) | (hi & bit ? 2 : 0);
+          if (value > 0) {
+            ctx.fillStyle = shades[value] || shades[3];
+            ctx.fillRect(x, y, 1, 1);
+          }
+        }
+      }
+    }
+    tileCanvasCache[key] = canvas;
+    return canvas;
+  }
+
+  function buildLevelEditor() {
+    dom.levelTabs.textContent = '';
+    levelTabButtons = [];
+    for (var i = 0; i < GBM.Model.LEVEL_COUNT; i++) {
+      var tab = document.createElement('button');
+      tab.type = 'button';
+      tab.className = 'level-tab';
+      tab.setAttribute('role', 'tab');
+      tab.textContent = 'LEVEL ' + (i + 1);
+      bindLevelTab(tab, i);
+      dom.levelTabs.appendChild(tab);
+      levelTabButtons.push(tab);
+    }
+
+    dom.levelPalette.textContent = '';
+    levelBrushButtons = [];
+    var brushes = GBM.Model.LEVEL_BRUSHES;
+    var chips = ['·', '■', '★', '!', '→', 'P'];
+    for (var b = 0; b < brushes.length; b++) {
+      var brush = brushes[b];
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'level-brush-btn';
+      var chip = document.createElement('span');
+      chip.className = 'chip';
+      chip.setAttribute('aria-hidden', 'true');
+      chip.textContent = chips[brush.code] || '·';
+      var label = document.createElement('span');
+      label.textContent = brush.label;
+      btn.appendChild(chip);
+      btn.appendChild(label);
+      bindLevelBrush(btn, brush.code);
+      dom.levelPalette.appendChild(btn);
+      levelBrushButtons.push(btn);
+    }
+
+    var canvas = dom.levelCanvas;
+    var painting = false;
+    canvas.addEventListener('pointerdown', function (event) {
+      if (event.button !== undefined && event.button !== 0) return;
+      event.preventDefault();
+      painting = true;
+      try { canvas.setPointerCapture(event.pointerId); } catch (err) { /* optional */ }
+      paintLevelFromEvent(event);
+    });
+    canvas.addEventListener('pointermove', function (event) {
+      if (!painting) return;
+      event.preventDefault();
+      paintLevelFromEvent(event);
+    });
+    function stopPainting() { painting = false; }
+    canvas.addEventListener('pointerup', stopPainting);
+    canvas.addEventListener('pointercancel', stopPainting);
+    canvas.addEventListener('lostpointercapture', stopPainting);
+    canvas.addEventListener('contextmenu', function (event) { event.preventDefault(); });
+
+    renderLevelTabs();
+    renderLevelPalette();
+    renderLevelEditor();
+  }
+
+  function bindLevelTab(btn, index) {
+    btn.addEventListener('click', function () {
+      state.levelIndex = index;
+      renderLevelTabs();
+      renderLevelPalette();
+      renderLevelEditor();
+    });
+  }
+
+  function bindLevelBrush(btn, code) {
+    btn.addEventListener('click', function () {
+      state.levelBrush = code;
+      renderLevelPalette();
+    });
+  }
+
+  function renderLevelTabs() {
+    levelTabButtons.forEach(function (btn, i) {
+      var active = i === state.levelIndex;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+  }
+
+  function renderLevelPalette() {
+    var brushes = GBM.Model.LEVEL_BRUSHES;
+    levelBrushButtons.forEach(function (btn, i) {
+      var active = brushes[i].code === state.levelBrush;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  function paintLevelFromEvent(event) {
+    if (!dom.levelCanvas) return;
+    var rect = dom.levelCanvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    var x = (event.clientX - rect.left) * (320 / rect.width);
+    var y = (event.clientY - rect.top) * (224 / rect.height);
+    var col = Math.floor(x / 16);
+    var row = Math.floor(y / 16);
+    if (col < 0 || col >= GBM.Model.LEVEL_WIDTH || row < 0 || row >= GBM.Model.LEVEL_HEIGHT) return;
+    var level = state.levels[state.levelIndex];
+    if (!level) return;
+    var code = state.levelBrush;
+    if (level[row][col] === code) return;
+    if (code === 5) {
+      for (var yy = 0; yy < GBM.Model.LEVEL_HEIGHT; yy++) {
+        for (var xx = 0; xx < GBM.Model.LEVEL_WIDTH; xx++) {
+          if (level[yy][xx] === 5) level[yy][xx] = 0;
+        }
+      }
+    }
+    level[row][col] = code;
+    refreshModel();
+  }
+
+  function drawStartCell(ctx, x, y) {
+    ctx.fillStyle = 'rgba(126, 214, 209, 0.14)';
+    ctx.fillRect(x, y, 16, 16);
+    var shades = model.theme.spriteShades;
+    for (var py = 0; py < 8; py++) {
+      for (var px = 0; px < 8; px++) {
+        var value = model.playerGrid[py][px] | 0;
+        if (!value) continue;
+        ctx.fillStyle = shades[value] || shades[3];
+        ctx.fillRect(x + px * 2, y + py * 2, 2, 2);
+      }
+    }
+    ctx.strokeStyle = 'rgba(126, 214, 209, 0.65)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, 15, 15);
+  }
+
+  function renderLevelEditor() {
+    if (!dom.levelCanvas || !dom.levelStatus || !model) return;
+    var canvas = dom.levelCanvas;
+    var ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    var theme = model.theme;
+    ctx.fillStyle = theme.bg;
+    ctx.fillRect(0, 0, 320, 224);
+
+    var level = state.levels[state.levelIndex];
+    if (!level) return;
+    var notes = 0;
+    var hazards = 0;
+    var starts = 0;
+    var exits = 0;
+    for (var y = 0; y < GBM.Model.LEVEL_HEIGHT; y++) {
+      for (var x = 0; x < GBM.Model.LEVEL_WIDTH; x++) {
+        var code = level[y][x] | 0;
+        if (code === 2) notes++;
+        else if (code === 3) hazards++;
+        else if (code === 4) exits++;
+        else if (code === 5) starts++;
+
+        if (code === 1) drawLevelTile(ctx, 61, x, y);
+        else if (code === 2) drawLevelTile(ctx, 60, x, y);
+        else if (code === 3) drawLevelTile(ctx, 62, x, y);
+        else if (code === 4) drawLevelTile(ctx, 63, x, y);
+        else if (code === 5) drawStartCell(ctx, x * 16, y * 16);
+      }
+    }
+
+    ctx.strokeStyle = 'rgba(126, 214, 209, 0.16)';
+    ctx.lineWidth = 1;
+    for (var gx = 1; gx < GBM.Model.LEVEL_WIDTH; gx++) {
+      ctx.beginPath();
+      ctx.moveTo(gx * 16 + 0.5, 0);
+      ctx.lineTo(gx * 16 + 0.5, 224);
+      ctx.stroke();
+    }
+    for (var gy = 1; gy < GBM.Model.LEVEL_HEIGHT; gy++) {
+      ctx.beginPath();
+      ctx.moveTo(0, gy * 16 + 0.5);
+      ctx.lineTo(320, gy * 16 + 0.5);
+      ctx.stroke();
+    }
+
+    var missingStart = starts === 0;
+    var missingExit = exits === 0;
+    var status;
+    if (missingStart && missingExit) {
+      status = 'Level ' + (state.levelIndex + 1) + ': no Start or Exit yet. Notes: ' + notes + ' · Hazards: ' + hazards + '.';
+    } else if (missingStart) {
+      status = 'Level ' + (state.levelIndex + 1) + ': no Start tile — the fallback start at the bottom-left will be used.';
+    } else if (missingExit) {
+      status = 'Level ' + (state.levelIndex + 1) + ': no Exit tile — paint one so the level can be finished.';
+    } else {
+      status = 'Level ' + (state.levelIndex + 1) + ': ' + notes + ' notes · ' + hazards + ' hazards. Start and Exit ready.';
+    }
+    dom.levelStatus.textContent = status;
+    dom.levelStatus.classList.toggle('warn', missingStart || missingExit);
+  }
+
+  function drawLevelTile(ctx, tileIndex, col, row) {
+    var tile = getBgTileCanvas(tileIndex);
+    ctx.drawImage(tile, 0, 0, 8, 8, col * 16, row * 16, 16, 16);
+  }
+
   function buildSpriteGrid(container, isPlayer) {
     container.textContent = '';
     var cells = [];
@@ -695,19 +972,35 @@
       return GBM.Model.BASS_NOTE_NAMES[index] || '?';
     }).join(' > ') + ' | ' + state.bassTriggers.filter(function (v) { return v; }).length + ' trigger steps');
     lines.push('Sound: pulse 1 melody, pulse 2 bass, noise channel 4 SFX');
+    lines.push('Levels: ' + state.levels.map(function (level, index) {
+      var notes = 0;
+      var hazards = 0;
+      var exits = 0;
+      var starts = 0;
+      for (var y = 0; y < GBM.Model.LEVEL_HEIGHT; y++) {
+        for (var x = 0; x < GBM.Model.LEVEL_WIDTH; x++) {
+          var code = level[y][x];
+          if (code === 2) notes++;
+          else if (code === 3) hazards++;
+          else if (code === 4) exits++;
+          else if (code === 5) starts++;
+        }
+      }
+      return 'L' + (index + 1) + ' (' + notes + ' notes, ' + hazards + ' hazards, ' + starts + ' start, ' + exits + ' exit)';
+    }).join(' · ') + '');
     lines.push('');
     lines.push('BROWSER CHECK');
     lines.push('1. In the live preview, press START / A. Sound unlocks on that tap.');
-    lines.push('2. The 16-step tune loops, with the bass line on your lit trigger steps. Arrow keys or the ◀ ▶ buttons move.');
-    lines.push('3. Catch a falling beat: score + bright noise blip.');
-    lines.push('4. Miss a beat: one of 3 lives lost + lower noise blip.');
-    lines.push('5. Three misses: game over and music stops. Press A or START to replay.');
+    lines.push('2. The 16-step tune loops, with the bass line on your lit trigger steps.');
+    lines.push('3. Move with the D-pad or arrow keys. Collect notes for score and a bright noise blip.');
+    lines.push('4. Avoid hazards: each hit costs one of 3 lives and returns you to Start with a lower blip.');
+    lines.push('5. Reach the Exit to load the next level. Clear all three levels to win; press A or START to replay.');
     lines.push('');
     lines.push('ROM CHECK');
     lines.push('1. Export the .gb and load it in a Game Boy emulator or flash cart.');
     lines.push('2. The title screen plays the tune. Press START / A to begin.');
-    lines.push('3. Left / Right moves the player. Catch the falling notes.');
-    lines.push('4. Noise SFX on catch and miss. Melody and bass continue until game over.');
+    lines.push('3. D-pad moves the player. Collect notes, avoid hazards, and reach the Exit.');
+    lines.push('4. Noise SFX on note pickups and hazard hits. Melody and bass continue until game over.');
     lines.push('');
     lines.push('BUILD CHECKS');
     if (result) {
@@ -809,37 +1102,26 @@
   // ------------------------------------------------------------------
   // Browser game preview
   // ------------------------------------------------------------------
-  function makeNotes() {
-    return [
-      { active: false, x: 0, y: 0 },
-      { active: false, x: 0, y: 0 },
-      { active: false, x: 0, y: 0 }
-    ];
-  }
-
-  function randomByte() {
-    var a = game.randSeed & 0xFF;
-    var carry = a & 1;
-    a = a >> 1;
-    if (carry) a ^= 0xB4;
-    a &= 0xFF;
-    if (a === 0) a = 0x3F;
-    game.randSeed = a;
-    return a;
-  }
-
-  function spawnNote() {
-    for (var i = 0; i < 3; i++) {
-      if (!game.notes[i].active) {
-        var r = randomByte();
-        var x = (((((r & 0x1F) * 5) >> 3) & 0x1F) << 3);
-        game.notes[i].active = true;
-        game.notes[i].x = x;
-        game.notes[i].y = 24;
-        return true;
-      }
+  function cloneLevelCodes(level) {
+    var out = [];
+    for (var y = 0; y < GBM.Model.LEVEL_HEIGHT; y++) {
+      var row = [];
+      for (var x = 0; x < GBM.Model.LEVEL_WIDTH; x++) row.push(level[y][x] | 0);
+      out.push(row);
     }
-    return false;
+    return out;
+  }
+
+  function loadLevel(index) {
+    game.levelIndex = index;
+    game.map = cloneLevelCodes(model.levels[index]);
+    var start = model.levelStartPoints[index] || { x: 1, y: 12 };
+    game.startX = start.x;
+    game.startY = start.y;
+    game.playerX = start.x;
+    game.playerY = start.y;
+    game.moveDelay = 0;
+    bgDirty = true;
   }
 
   function startGame() {
@@ -848,16 +1130,16 @@
     unlockAudio(true);
 
     game.mode = 'playing';
-    game.playerX = 72;
+    game.win = false;
     game.score = 0;
     game.lives = 3;
-    game.notes = makeNotes();
-    game.spawnTimer = model ? model.initialSpawn : 28;
-    game.randSeed = 0x3F;
+    game.moveDelay = 0;
     keys.left = false;
     keys.right = false;
-    bgDirty = true;
+    keys.up = false;
+    keys.down = false;
 
+    loadLevel(0);
     updateOverlay();
     updatePreviewCaption();
 
@@ -868,9 +1150,9 @@
     syncAudioUi();
   }
 
-  function endGame() {
+  function endGame(win) {
     game.mode = 'over';
-    game.notes.forEach(function (note) { note.active = false; });
+    game.win = !!win;
     audio.stopMusic();
     bgDirty = true;
     updateOverlay();
@@ -881,39 +1163,84 @@
   function stepGame() {
     if (game.mode !== 'playing') return;
 
-    // Match the ROM's input order: right first, then left.
-    if (keys.right && game.playerX < 152) game.playerX += 2;
-    if (keys.left && game.playerX >= 2) game.playerX -= 2;
-
-    if (game.spawnTimer === 0) {
-      game.spawnTimer = spawnNote() ? model.spawnFrames : 8;
-    } else {
-      game.spawnTimer--;
+    if (game.moveDelay > 0) {
+      game.moveDelay--;
+      return;
     }
 
-    for (var i = 0; i < game.notes.length; i++) {
-      var note = game.notes[i];
-      if (!note.active) continue;
-      note.y += 1;
+    var dx = 0;
+    var dy = 0;
+    if (keys.right) dx = 1;
+    else if (keys.left) dx = -1;
+    else if (keys.up) dy = -1;
+    else if (keys.down) dy = 1;
+    else return;
 
-      if (note.y >= 137) {
-        note.active = false;
-        if (audioEnabled) audio.sfxMiss();
-        game.lives--;
-        bgDirty = true;
-        if (game.lives <= 0) {
-          endGame();
-          return;
-        }
-      } else if (note.y >= 120) {
-        if (game.playerX + 8 > note.x && game.playerX < note.x + 8) {
-          note.active = false;
-          game.score = Math.min(999, game.score + 1);
-          if (audioEnabled) audio.sfxCatch();
-          bgDirty = true;
-        }
+    attemptMove(dx, dy);
+  }
+
+  function attemptMove(dx, dy) {
+    var stepDelay = model ? model.moveDelay : 7;
+    var tx = game.playerX + dx;
+    var ty = game.playerY + dy;
+
+    if (tx < 0 || tx >= GBM.Model.LEVEL_WIDTH || ty < 0 || ty >= GBM.Model.LEVEL_HEIGHT) {
+      game.moveDelay = stepDelay;
+      return;
+    }
+
+    if (!game.map || !game.map[ty]) {
+      game.moveDelay = stepDelay;
+      return;
+    }
+
+    var code = game.map[ty][tx] | 0;
+
+    if (code === 1) { // wall
+      game.moveDelay = stepDelay;
+      return;
+    }
+
+    if (code === 2) { // note
+      game.map[ty][tx] = 0;
+      game.playerX = tx;
+      game.playerY = ty;
+      game.score = Math.min(999, game.score + 1);
+      game.moveDelay = stepDelay;
+      bgDirty = true;
+      if (audioEnabled) audio.sfxCatch();
+      return;
+    }
+
+    if (code === 3) { // hazard
+      if (audioEnabled) audio.sfxMiss();
+      game.lives--;
+      bgDirty = true;
+      if (game.lives <= 0) {
+        endGame(false);
+        return;
       }
+      game.playerX = game.startX;
+      game.playerY = game.startY;
+      game.moveDelay = stepDelay;
+      return;
     }
+
+    if (code === 4) { // exit
+      if (game.levelIndex >= GBM.Model.LEVEL_COUNT - 1) {
+        if (audioEnabled) audio.sfxCatch();
+        endGame(true);
+        return;
+      }
+      if (audioEnabled) audio.sfxStart();
+      loadLevel(game.levelIndex + 1);
+      return;
+    }
+
+    // Floor (or a start tile): walk onto it.
+    game.playerX = tx;
+    game.playerY = ty;
+    game.moveDelay = stepDelay;
   }
 
   function frameLoop(ts) {
@@ -971,6 +1298,38 @@
     return row;
   }
 
+  function drawLevelRow1() {
+    var row = model.row1Level.slice();
+    row[12] = tileIndexForDigit(game.levelIndex + 1);
+    return row;
+  }
+
+  function drawWinRow1() {
+    var row = model.row1Win.slice();
+    var score = threeDigits(game.score);
+    row[17] = tileIndexForDigit(score.charAt(0));
+    row[18] = tileIndexForDigit(score.charAt(1));
+    row[19] = tileIndexForDigit(score.charAt(2));
+    return row;
+  }
+
+  function drawLevelMap() {
+    if (!bgCtx || !model || !game.map) return;
+    var map = game.map;
+    var baseY = model.layout.playfieldY;
+    var width = GBM.Model.LEVEL_WIDTH;
+    var height = GBM.Model.LEVEL_HEIGHT;
+    for (var y = 0; y < height; y++) {
+      for (var x = 0; x < width; x++) {
+        var code = map[y][x] | 0;
+        var tileIndex = GBM.Model.LEVEL_BG_TILES[code];
+        if (!tileIndex) continue;
+        var tile = getBgTileCanvas(tileIndex);
+        bgCtx.drawImage(tile, 0, 0, 8, 8, x * 8, baseY + y * 8, 8, 8);
+      }
+    }
+  }
+
   function drawBackground() {
     if (!bgCtx || !model) return;
     var theme = model.theme;
@@ -982,10 +1341,10 @@
     var row1;
     var row2;
     if (game.mode === 'playing') {
-      row1 = model.row1Title;
+      row1 = drawLevelRow1();
       row2 = drawStatusPlayRow();
     } else if (game.mode === 'over') {
-      row1 = drawOverRow1();
+      row1 = game.win ? drawWinRow1() : drawOverRow1();
       row2 = model.row2Over;
     } else {
       row1 = model.row1Title;
@@ -995,6 +1354,7 @@
     drawTileRow(row0, 0);
     drawTileRow(row1, 1);
     drawTileRow(row2, 2);
+    if (game.mode !== 'title') drawLevelMap();
     drawTileRow(model.controlsRow, 17);
 
     bgDirty = false;
@@ -1044,11 +1404,9 @@
     ctx.drawImage(bgCanvas, 0, 0);
 
     if (game.mode === 'playing') {
-      for (var i = 0; i < game.notes.length; i++) {
-        var note = game.notes[i];
-        if (note.active) drawSprite(model.noteGrid, note.x, note.y);
-      }
-      drawSprite(model.playerGrid, game.playerX, model.layout.playerY);
+      var screenX = game.playerX * model.layout.tileSize;
+      var screenY = model.layout.playfieldY + game.playerY * model.layout.tileSize;
+      drawSprite(model.playerGrid, screenX, screenY);
     }
   }
 
@@ -1068,11 +1426,13 @@
   function updatePreviewCaption() {
     if (!dom.previewCaption) return;
     if (game.mode === 'playing') {
-      dom.previewCaption.textContent = 'Arrow keys or the ◀ ▶ buttons move. Catch every beat — three misses ends the round.';
+      dom.previewCaption.textContent = 'D-pad or arrow keys move one tile at a time. Collect notes, avoid hazards, and reach the exit.';
     } else if (game.mode === 'over') {
-      dom.previewCaption.textContent = 'Round over. Press A or START to replay. Music is off until you restart.';
+      dom.previewCaption.textContent = game.win
+        ? 'All clear! Press A or START to play again. Music is off until you restart.'
+        : 'Out of lives. Press A or START to replay. Music is off until you restart.';
     } else {
-      dom.previewCaption.textContent = 'Press START / A to begin. Sound unlocks after that tap. Arrow keys or ◀ ▶ move; catch the falling beats.';
+      dom.previewCaption.textContent = 'Press START / A to begin. Sound unlocks after that tap. Move with the D-pad or arrow keys, collect notes and reach the exit.';
     }
   }
 
@@ -1113,10 +1473,12 @@
   function onKeyDown(event) {
     if (isTypingTarget(event.target)) return;
 
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       if (game.mode === 'playing') {
         if (event.key === 'ArrowLeft') keys.left = true;
-        else keys.right = true;
+        else if (event.key === 'ArrowRight') keys.right = true;
+        else if (event.key === 'ArrowUp') keys.up = true;
+        else keys.down = true;
         event.preventDefault();
       }
       return;
@@ -1138,6 +1500,8 @@
   function onKeyUp(event) {
     if (event.key === 'ArrowLeft') keys.left = false;
     if (event.key === 'ArrowRight') keys.right = false;
+    if (event.key === 'ArrowUp') keys.up = false;
+    if (event.key === 'ArrowDown') keys.down = false;
   }
 
   function toast(message) {

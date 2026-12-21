@@ -21,10 +21,79 @@
   var DEFAULT_TUNE = [8, 0, 10, 12, 0, 10, 9, 0, 8, 10, 0, 12, 13, 0, 12, 0];
 
   var DIFFICULTY = {
-    chill: { key: 'chill', label: 'Chill', spawnFrames: 64, initialSpawn: 42, blurb: 'Chill: beats drift in slowly, giving you room to line up every catch.' },
-    normal: { key: 'normal', label: 'Normal', spawnFrames: 44, initialSpawn: 28, blurb: 'Normal: a steady stream of beats. Three misses and the round is over.' },
-    rush: { key: 'rush', label: 'Rush', spawnFrames: 30, initialSpawn: 18, blurb: 'Rush: beats arrive fast. Three misses and the round is over.' }
+    chill: { key: 'chill', label: 'Chill', moveDelay: 10, blurb: 'Chill: the player takes a slower step across the map.' },
+    normal: { key: 'normal', label: 'Normal', moveDelay: 7, blurb: 'Normal: a steady step across the map.' },
+    rush: { key: 'rush', label: 'Rush', moveDelay: 5, blurb: 'Rush: the player steps quickly across the map.' }
   };
+
+  var LEVEL_COUNT = 3;
+  var LEVEL_WIDTH = 20;
+  var LEVEL_HEIGHT = 14;
+
+  // Codes painted in the level editor.
+  var LEVEL_BRUSHES = [
+    { code: 0, label: 'Floor' },
+    { code: 1, label: 'Wall' },
+    { code: 2, label: 'Note' },
+    { code: 3, label: 'Hazard' },
+    { code: 4, label: 'Exit' },
+    { code: 5, label: 'Start' }
+  ];
+
+  // Level codes -> Game Boy BG tile index. Start renders as floor.
+  var LEVEL_BG_TILES = [0, 61, 60, 62, 63, 0];
+  var LEVEL_TILE_BASE = 60;
+
+  var DEFAULT_LEVEL_ROWS = [
+    [
+      '####################',
+      '#..................#',
+      '#...*..........*...#',
+      '#..................#',
+      '#....####....####..#',
+      '#..................#',
+      '#..*............*..#',
+      '#..................#',
+      '#....####....####..#',
+      '#..................#',
+      '#...*..........*...#',
+      '#..................#',
+      '#P................E#',
+      '####################'
+    ],
+    [
+      '####################',
+      '#..................#',
+      '#..*............*..#',
+      '#..................#',
+      '#....####....####..#',
+      '#..................#',
+      '#..^............^..#',
+      '#..................#',
+      '#....####....####..#',
+      '#..................#',
+      '#..*............*..#',
+      '#..................#',
+      '#P................E#',
+      '####################'
+    ],
+    [
+      '####################',
+      '#..................#',
+      '#..*............*..#',
+      '#..................#',
+      '#....####....####..#',
+      '#..................#',
+      '#..^............^..#',
+      '#..................#',
+      '#....####....####..#',
+      '#..................#',
+      '#..*............*..#',
+      '#..................#',
+      '#P.......#.......E.#',
+      '####################'
+    ]
+  ];
 
   var THEMES = {
     midnight: {
@@ -35,6 +104,7 @@
       pageBg: '#10130e',
       bg: '#0d100b',
       fg: '#f2ecd8',
+      bgShades: { 0: '#0d100b', 1: '#666a58', 2: '#a4a692', 3: '#f2ecd8' },
       spriteShades: { 1: '#f2ecd8', 2: '#a4a692', 3: '#666a58' }
     },
     classic: {
@@ -45,6 +115,7 @@
       pageBg: '#e0efc8',
       bg: '#e0efc8',
       fg: '#0f180c',
+      bgShades: { 0: '#e0efc8', 1: '#9bbc7a', 2: '#53623f', 3: '#0f180c' },
       spriteShades: { 1: '#0f180c', 2: '#53623f', 3: '#9bbc7a' }
     }
   };
@@ -103,6 +174,133 @@
       }
       out.push(row);
     }
+    return out;
+  }
+
+  function levelCharToCode(ch) {
+    if (ch === '#') return 1;
+    if (ch === '*') return 2;
+    if (ch === '^') return 3;
+    if (ch === 'E') return 4;
+    if (ch === 'P') return 5;
+    return 0;
+  }
+
+  function parseLevelRows(rows) {
+    var out = [];
+    for (var y = 0; y < LEVEL_HEIGHT; y++) {
+      var row = [];
+      var text = rows && rows[y] != null ? String(rows[y]) : '';
+      for (var x = 0; x < LEVEL_WIDTH; x++) {
+        row.push(levelCharToCode(text.charAt(x)));
+      }
+      out.push(row);
+    }
+    return out;
+  }
+
+  function defaultLevels() {
+    var out = [];
+    for (var i = 0; i < DEFAULT_LEVEL_ROWS.length; i++) {
+      out.push(parseLevelRows(DEFAULT_LEVEL_ROWS[i]));
+    }
+    return out;
+  }
+
+  function normalizeLevel(level) {
+    var out = [];
+    for (var y = 0; y < LEVEL_HEIGHT; y++) {
+      var row = [];
+      var srcRow = level && level[y];
+      var isStringRow = typeof srcRow === 'string';
+      for (var x = 0; x < LEVEL_WIDTH; x++) {
+        var value = 0;
+        if (isStringRow) {
+          value = levelCharToCode(srcRow.charAt(x));
+        } else if (srcRow) {
+          value = Number(srcRow[x]);
+        }
+        if (!isFinite(value)) value = 0;
+        value = Math.round(value);
+        if (value < 0 || value > 5) value = 0;
+        row.push(value | 0);
+      }
+      out.push(row);
+    }
+    return out;
+  }
+
+  function makeLevelBgMap(level) {
+    var map = new Uint8Array(LEVEL_WIDTH * LEVEL_HEIGHT);
+    for (var y = 0; y < LEVEL_HEIGHT; y++) {
+      for (var x = 0; x < LEVEL_WIDTH; x++) {
+        var code = level[y][x] | 0;
+        var tile = LEVEL_BG_TILES[code];
+        map[y * LEVEL_WIDTH + x] = tile == null ? 0 : tile;
+      }
+    }
+    return map;
+  }
+
+  function findLevelStart(level) {
+    for (var y = 0; y < LEVEL_HEIGHT; y++) {
+      for (var x = 0; x < LEVEL_WIDTH; x++) {
+        if (level[y][x] === 5) return { x: x, y: y };
+      }
+    }
+    return { x: 1, y: 12 };
+  }
+
+  function makeLevelTileData(noteGrid) {
+    var noteBg = [];
+    for (var y = 0; y < 8; y++) {
+      var row = [];
+      for (var x = 0; x < 8; x++) {
+        var ink = noteGrid[y][x] | 0;
+        row.push(ink ? 4 - ink : 0);
+      }
+      noteBg.push(row);
+    }
+
+    var wallGrid = [
+      [3, 3, 3, 3, 3, 3, 3, 3],
+      [3, 2, 2, 2, 2, 2, 2, 3],
+      [3, 2, 2, 2, 2, 2, 2, 3],
+      [3, 2, 2, 2, 2, 2, 2, 3],
+      [3, 3, 3, 3, 3, 3, 3, 3],
+      [3, 2, 2, 2, 2, 2, 2, 3],
+      [3, 2, 2, 2, 2, 2, 2, 3],
+      [3, 3, 3, 3, 3, 3, 3, 3]
+    ];
+
+    var hazardGrid = [
+      [3, 3, 3, 3, 3, 3, 3, 3],
+      [3, 2, 2, 2, 2, 2, 2, 3],
+      [3, 2, 3, 2, 2, 3, 2, 3],
+      [3, 2, 2, 3, 3, 2, 2, 3],
+      [3, 2, 2, 3, 3, 2, 2, 3],
+      [3, 2, 3, 2, 2, 3, 2, 3],
+      [3, 2, 2, 2, 2, 2, 2, 3],
+      [3, 3, 3, 3, 3, 3, 3, 3]
+    ];
+
+    var exitGrid = [
+      [0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 3, 0, 0, 0, 0],
+      [0, 0, 0, 3, 3, 0, 0, 0],
+      [3, 3, 3, 3, 3, 3, 3, 0],
+      [3, 3, 3, 3, 3, 3, 3, 3],
+      [0, 0, 0, 3, 3, 0, 0, 0],
+      [0, 0, 0, 3, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0]
+    ];
+
+    var font = GBM.font;
+    var out = new Uint8Array(64);
+    out.set(font.pixelGridToTileBytes(noteBg), 0);
+    out.set(font.pixelGridToTileBytes(wallGrid), 16);
+    out.set(font.pixelGridToTileBytes(hazardGrid), 32);
+    out.set(font.pixelGridToTileBytes(exitGrid), 48);
     return out;
   }
 
@@ -179,6 +377,26 @@
     var playerGrid = raw.playerGrid ? cloneGrid(raw.playerGrid) : defaultPlayerGrid();
     var noteGrid = raw.noteGrid ? cloneGrid(raw.noteGrid) : defaultNoteGrid();
 
+    var sourceLevels = raw.levels && raw.levels.length ? raw.levels : [];
+    var fallbackLevels = defaultLevels();
+    var levels = [];
+    for (var lv = 0; lv < LEVEL_COUNT; lv++) {
+      levels.push(sourceLevels[lv] ? normalizeLevel(sourceLevels[lv]) : fallbackLevels[lv]);
+    }
+
+    var levelBgMaps = [];
+    var levelStartPoints = [];
+    var levelStarts = new Uint8Array(LEVEL_COUNT * 2);
+    for (var lm = 0; lm < LEVEL_COUNT; lm++) {
+      levelBgMaps.push(makeLevelBgMap(levels[lm]));
+      var startPoint = findLevelStart(levels[lm]);
+      levelStartPoints.push(startPoint);
+      levelStarts[lm * 2] = startPoint.x;
+      levelStarts[lm * 2 + 1] = startPoint.y;
+    }
+
+    var levelTiles = makeLevelTileData(noteGrid);
+
     // The font occupies tiles 1..59. Font tiles start at VRAM 0x8010 (tile 1).
     var fontTiles = new Uint8Array(font.TILE_COUNT * 16);
     for (var t = 0; t < font.TILE_COUNT; t++) {
@@ -188,10 +406,12 @@
 
     var statusTitle = font.rowTiles('PRESS START', 'center', 20);
     var statusPlay = font.rowTiles('SCORE 000 LIVES 3', 'left', 20);
-    var row1Title = font.rowTiles('CATCH THE NOTES', 'center', 20);
+    var row1Title = font.rowTiles('COLLECT THE NOTES', 'center', 20);
+    var row1Level = font.rowTiles('LEVEL 1', 'center', 20);
+    var row1Win = font.rowTiles('ALL CLEAR  SCORE 000', 'left', 20);
     var row1Over = font.rowTiles('GAME OVER  SCORE 000', 'left', 20);
     var row2Over = font.rowTiles('PRESS A TO REPLAY', 'center', 20);
-    var controlsRow = font.rowTiles('LEFT / RIGHT TO MOVE', 'left', 20);
+    var controlsRow = font.rowTiles('D-PAD: MOVE TO EXIT', 'center', 20);
     var titleRow = font.rowTiles(safeTitle, 'center', 20);
 
     // Full 20x18 background layout, stored in 32-column BG map rows.
@@ -214,8 +434,7 @@
       bpm: bpm,
       steps: steps,
       stepsArray: new Uint8Array(steps),
-      spawnFrames: difficulty.spawnFrames,
-      initialSpawn: difficulty.initialSpawn,
+      moveDelay: difficulty.moveDelay,
       melodyFreqs: MELODY_FREQS,
       bassFreqs: BASS_FREQS,
       bassNoteNames: BASS_NOTE_NAMES,
@@ -224,6 +443,11 @@
       noteNames: NOTE_NAMES,
       playerGrid: playerGrid,
       noteGrid: noteGrid,
+      levels: levels,
+      levelBgMaps: levelBgMaps,
+      levelStartPoints: levelStartPoints,
+      levelStarts: levelStarts,
+      levelTiles: levelTiles,
       playerTileBytes: font.pixelGridToTileBytes(playerGrid),
       noteTileBytes: font.pixelGridToTileBytes(noteGrid),
       fontTiles: fontTiles,
@@ -234,6 +458,8 @@
       statusTitle: statusTitle,
       statusPlay: statusPlay,
       row1Title: row1Title,
+      row1Level: row1Level,
+      row1Win: row1Win,
       row1Over: row1Over,
       row2Over: row2Over,
       controlsRow: controlsRow,
@@ -245,11 +471,11 @@
       dmaRoutine: new Uint8Array([0xE0, 0x46, 0x3E, 0x28, 0x3D, 0x20, 0xFD, 0xC9]),
       // Screen layout constants shared with the ROM program.
       layout: {
-        playerY: 128,
-        noteStartY: 24,
-        noteCatchY: 120,
-        noteMissY: 137,
-        noteSlots: 3
+        tileSize: 8,
+        playfieldX: 0,
+        playfieldY: 24,
+        levelRows: LEVEL_HEIGHT,
+        levelCols: LEVEL_WIDTH
       }
     };
   }
@@ -266,6 +492,14 @@
     DEFAULT_TUNE: DEFAULT_TUNE,
     DIFFICULTY: DIFFICULTY,
     THEMES: THEMES,
+    LEVEL_COUNT: LEVEL_COUNT,
+    LEVEL_WIDTH: LEVEL_WIDTH,
+    LEVEL_HEIGHT: LEVEL_HEIGHT,
+    LEVEL_BRUSHES: LEVEL_BRUSHES,
+    LEVEL_BG_TILES: LEVEL_BG_TILES,
+    LEVEL_TILE_BASE: LEVEL_TILE_BASE,
+    defaultLevels: defaultLevels,
+    normalizeLevel: normalizeLevel,
     defaultPlayerGrid: defaultPlayerGrid,
     defaultNoteGrid: defaultNoteGrid,
     gbFreqValue: gbFreqValue,

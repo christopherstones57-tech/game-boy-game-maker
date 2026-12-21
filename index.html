@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#12140f">
-  <meta name="description" content="Make a tiny Game Boy game with music and sprites, preview it in your browser, and export a real 32 KB .gb ROM.">
+  <meta name="description" content="Make a tiny Game Boy game with levels, music and sprites, preview it in your browser, and export a real 32 KB .gb ROM.">
   <title>Game Boy Game Maker</title>
   <link rel="stylesheet" href="styles.css">
     <link rel="icon" type="image/png" href="favicon.png">
@@ -39,7 +39,7 @@
       <div class="hero-copy">
         <p class="eyebrow">POCKET CARTRIDGE STUDIO</p>
         <h1 id="heroTitle">Make a game.<br><span>Export a real ROM.</span></h1>
-        <p class="hero-text">Draw sprites, write a 16-step chiptune, pick your pace, and play <em>Catch the Beats</em> right here. Then export a genuine 32 KB Game Boy ROM with the music, sound effects and your art built in.</p>
+        <p class="hero-text">Draw sprites, paint a 3-level map, write a 16-step chiptune, and play your game right here. Then export a genuine 32 KB Game Boy ROM with the levels, music, sound effects and your art built in.</p>
         <ul class="hero-points" aria-label="Features">
           <li><span aria-hidden="true">◆</span> Real .gb download</li>
           <li><span aria-hidden="true">◆</span> Browser play + sound</li>
@@ -95,13 +95,41 @@
               </div>
             </fieldset>
           </div>
-          <p class="field-help" id="paceHelp">Normal: notes drop at a steady pace. Three misses and the game is over.</p>
+          <p class="field-help" id="paceHelp">Normal: a steady step across the map. Three misses and the game is over.</p>
+        </div>
+
+        <div class="panel level-panel">
+          <div class="panel-head">
+            <div>
+              <p class="step-label">02 / LEVEL MAP</p>
+              <h2>Build a level</h2>
+            </div>
+            <span class="tag">20 × 14 tiles</span>
+          </div>
+          <p class="field-help">Paint walls, notes, hazards and the exit. <strong>Start</strong> is where the player enters; reach the <strong>Exit</strong> to finish the level. Each level is one screen.</p>
+
+          <div class="level-tabs" id="levelTabs" role="tablist" aria-label="Choose a level"></div>
+          <div class="level-canvas-wrap">
+            <canvas id="levelCanvas" width="320" height="224" aria-label="Level map editor: 20 by 14 tiles"></canvas>
+          </div>
+
+          <div class="brush-block level-brush-block">
+            <div class="block-label-row">
+              <span class="field-label">Tile brush</span>
+              <span class="inline-actions">
+                <button class="text-btn" id="levelResetBtn" type="button">Reset level</button>
+                <button class="text-btn" id="levelClearBtn" type="button">Clear level</button>
+              </span>
+            </div>
+            <div class="level-palette" id="levelPalette" role="group" aria-label="Choose a tile to paint"></div>
+          </div>
+          <p class="level-status" id="levelStatus"></p>
         </div>
 
         <div class="panel tune-panel">
           <div class="panel-head">
             <div>
-              <p class="step-label">02 / SOUND</p>
+              <p class="step-label">03 / SOUND</p>
               <h2>Write the tune</h2>
             </div>
             <button class="btn tiny" id="tunePlayBtn" type="button" aria-pressed="false">
@@ -148,19 +176,19 @@
 
           <div class="sound-note">
             <span class="pulse-dot" aria-hidden="true"></span>
-            <p><strong>Sound is built in.</strong> The exported ROM drives the real Game Boy audio registers: pulse 1 for melody, pulse 2 for bass, noise for catch and miss effects.</p>
+            <p><strong>Sound is built in.</strong> The exported ROM drives the real Game Boy audio registers: pulse 1 for melody, pulse 2 for bass, noise for note and hazard effects.</p>
           </div>
         </div>
 
         <div class="panel sprites-panel">
           <div class="panel-head">
             <div>
-              <p class="step-label">03 / SPRITES</p>
+              <p class="step-label">04 / SPRITES</p>
               <h2>Draw your cast</h2>
             </div>
             <button class="text-btn" id="resetArtBtn" type="button">Reset art</button>
           </div>
-          <p class="field-help">Each pixel cycles through transparent and three ink levels. These become real 8×8 Game Boy sprites in the ROM.</p>
+          <p class="field-help">Each pixel cycles through transparent and three ink levels. The player is your sprite; the collectible becomes the note tile placed in every level map.</p>
 
           <div class="sprite-editors">
             <div class="sprite-editor">
@@ -202,19 +230,23 @@
               <span class="power-light" aria-hidden="true"><i></i>POWER</span>
             </div>
             <div class="screen-frame">
-              <canvas id="previewCanvas" width="160" height="144" aria-label="Playable preview of Catch the Beats"></canvas>
+              <canvas id="previewCanvas" width="160" height="144" aria-label="Playable preview of your Game Boy levels"></canvas>
               <div class="canvas-overlay" id="canvasOverlay">
                 <span>TAP START TO PLAY</span>
               </div>
             </div>
             <div class="console-bottom">
-              <button class="pad-btn" id="leftBtn" type="button" aria-label="Move left">◀</button>
+              <div class="dpad" role="group" aria-label="Directional pad">
+                <button class="pad-btn dpad-up" id="upBtn" type="button" aria-label="Move up">▲</button>
+                <button class="pad-btn dpad-left" id="leftBtn" type="button" aria-label="Move left">◀</button>
+                <button class="pad-btn dpad-right" id="rightBtn" type="button" aria-label="Move right">▶</button>
+                <button class="pad-btn dpad-down" id="downBtn" type="button" aria-label="Move down">▼</button>
+              </div>
               <button class="game-start-btn" id="startBtn" type="button" aria-label="Start or press A">START / A</button>
-              <button class="pad-btn" id="rightBtn" type="button" aria-label="Move right">▶</button>
             </div>
           </div>
 
-          <p class="preview-caption" id="previewCaption">Press START / A to begin. Sound unlocks after that tap. Left / right moves; catch the falling beats, dodge nothing else.</p>
+          <p class="preview-caption" id="previewCaption">Press START / A to begin. Sound unlocks after that tap. Move with the D-pad or arrow keys, collect notes and reach the exit.</p>
           <div class="preview-action-row">
             <button class="btn sound-btn" id="soundToggleBtn" type="button" aria-pressed="false">
               <span aria-hidden="true">♪</span> <span id="soundToggleLabel">Enable preview sound</span>
@@ -226,7 +258,7 @@
         <div class="panel build-panel" id="buildPanel">
           <div class="panel-head">
             <div>
-              <p class="step-label">04 / EXPORT</p>
+              <p class="step-label">05 / EXPORT</p>
               <h2>Build the ROM</h2>
             </div>
             <span class="ready-badge" id="buildBadge">Ready</span>
@@ -258,7 +290,7 @@
             <button class="btn ghost" id="copyNotesBtn" type="button">Copy test notes</button>
           </div>
           <div class="download-fallback" id="downloadFallback" aria-live="polite"></div>
-          <p class="field-help">The ROM is generated in your browser from a real SM83 program and includes the tune and sound effects you wrote. Run it in any Game Boy emulator or flash cart.</p>
+          <p class="field-help">The ROM is generated in your browser from a real SM83 program and includes your levels, tune and sound effects. Run it in any Game Boy emulator or flash cart.</p>
           <details class="build-details" id="buildDetails">
             <summary>Build log</summary>
             <pre id="buildLog" aria-live="polite">Build not run yet.</pre>
@@ -269,11 +301,11 @@
           <p class="step-label">HOW IT WORKS</p>
           <h2>From pocket to player</h2>
           <ol class="help-steps">
-            <li><span>1</span><div><strong>Make it.</strong> Your title, sprites, difficulty and 16-step tune are saved into the builder.</div></li>
-            <li><span>2</span><div><strong>Hear it.</strong> The browser preview plays the same melody, bass line and blips through Web Audio.</div></li>
-            <li><span>3</span><div><strong>Take it.</strong> Export a 32 KB ROM with a valid header, interrupt-driven sound, OAM sprites and the same game logic.</div></li>
+            <li><span>1</span><div><strong>Make it.</strong> Your title, three levels, sprites, pace and 16-step tune are saved into the builder.</div></li>
+            <li><span>2</span><div><strong>Hear it.</strong> The browser preview plays the same melody, bass line and blips through Web Audio while you explore the map.</div></li>
+            <li><span>3</span><div><strong>Take it.</strong> Export a 32 KB ROM with a valid header, your levels, interrupt-driven sound, sprites and the same game logic.</div></li>
           </ol>
-          <p class="field-help">In the game: catch falling beats with the player. A catch adds a point and a bright noise blip. A miss costs one of three lives and plays a lower blip. After three misses, press A or Start to replay.</p>
+          <p class="field-help">In the game: move across the map with the D-pad. Collect notes for score, avoid hazards, and reach the exit to advance. Three hits and the game is over; clear all three levels to win.</p>
         </div>
       </section>
     </div>
