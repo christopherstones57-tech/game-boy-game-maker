@@ -1,0 +1,134 @@
+name: Publish to Game Jolt
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Game Jolt release version (semver, blank = automatic 0.1.<run>)
+        required: false
+        default: ''
+      skip_art:
+        description: Skip regenerating the Game Jolt artwork PNGs
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gamejolt-publish
+  cancel-in-progress: false
+
+env:
+  GJPUSH_VERSION: v0.5.0
+  GAMEJOLT_RELEASE: ${{ github.event.inputs.release || format('0.1.{0}', github.run_number) }}
+  GJPUSH_TOKEN: ${{ secrets.GJPUSH_TOKEN }}
+  GAMEJOLT_GAME_ID: ${{ secrets.GAMEJOLT_GAME_ID }}
+  GAMEJOLT_PACKAGE_ID: ${{ secrets.GAMEJOLT_PACKAGE_ID }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install artwork tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin zip unzip
+
+      - name: Regenerate Game Jolt artwork PNGs
+        if: ${{ github.event.inputs.skip_art != 'true' }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for svg in artwork/gamejolt-*.svg; do
+            png="${svg%.svg}.png"
+            rsvg-convert -o "$png" "$svg"
+            echo "Rendered $png"
+          done
+          file artwork/gamejolt-*.png
+
+      - name: Commit refreshed artwork
+        if: ${{ github.event.inputs.skip_art != 'true' }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          pngs=(artwork/gamejolt-*.png)
+          if [ ${#pngs[@]} -eq 0 ]; then
+            echo "No artwork PNGs found."
+            exit 0
+          fi
+          git add "${pngs[@]}"
+          if git diff --cached --quiet; then
+            echo "Artwork PNGs are already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Refresh Game Jolt artwork [skip ci]"
+          git push origin HEAD:main
+
+      - name: Build browser ZIP for Game Jolt
+        run: |
+          set -euo pipefail
+          rm -rf dist/gamejolt-browser
+          mkdir -p dist/gamejolt-browser/js
+          cp index.html styles.css favicon.png apple-touch-icon.png dist/gamejolt-browser/
+          cp js/*.js dist/gamejolt-browser/js/
+          (cd dist/gamejolt-browser && zip -q -r -9 ../game-boy-game-maker-gamejolt.zip .)
+          ls -lh dist/game-boy-game-maker-gamejolt.zip
+
+      - name: Upload browser ZIP as an action artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gamejolt-browser-build
+          path: dist/game-boy-game-maker-gamejolt.zip
+          if-no-files-found: error
+
+      - name: Upload artwork as an action artifact
+        if: ${{ github.event.inputs.skip_art != 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: gamejolt-artwork
+          path: artwork/gamejolt-*.png
+          if-no-files-found: error
+
+      - name: Upload browser build to Game Jolt
+        if: env.GJPUSH_TOKEN != '' && env.GAMEJOLT_GAME_ID != '' && env.GAMEJOLT_PACKAGE_ID != ''
+        run: |
+          set -euo pipefail
+          echo "Uploading release $GAMEJOLT_RELEASE to game $GAMEJOLT_GAME_ID, package $GAMEJOLT_PACKAGE_ID"
+          curl -fsSL -o /tmp/gjpush.zip \
+            "https://github.com/gamejolt/cli/releases/download/${GJPUSH_VERSION}/linux.zip"
+          mkdir -p /tmp/gjpush
+          unzip -q -o /tmp/gjpush.zip -d /tmp/gjpush
+          GJPUSH_BIN="$(find /tmp/gjpush -type f -name 'gjpush' | head -n 1)"
+          if [ -z "$GJPUSH_BIN" ]; then
+            GJPUSH_BIN="$(find /tmp/gjpush -type f -name 'gjpush*' | head -n 1)"
+          fi
+          if [ -z "$GJPUSH_BIN" ]; then
+            echo "::error::Could not find the gjpush binary in the Game Jolt CLI release."
+            find /tmp/gjpush -maxdepth 3 -ls
+            exit 1
+          fi
+          chmod +x "$GJPUSH_BIN"
+          "$GJPUSH_BIN" --version
+          "$GJPUSH_BIN" \
+            --token="$GJPUSH_TOKEN" \
+            --game="$GAMEJOLT_GAME_ID" \
+            --package="$GAMEJOLT_PACKAGE_ID" \
+            --release="$GAMEJOLT_RELEASE" \
+            --browser \
+            --no-resume \
+            dist/game-boy-game-maker-gamejolt.zip
+
+      - name: Note missing Game Jolt secrets
+        if: env.GJPUSH_TOKEN == '' || env.GAMEJOLT_GAME_ID == '' || env.GAMEJOLT_PACKAGE_ID == ''
+        run: |
+          echo "::notice::Add GJPUSH_TOKEN, GAMEJOLT_GAME_ID and GAMEJOLT_PACKAGE_ID repository secrets (see GAMEJOLT.md) to enable automatic Game Jolt uploads. The browser ZIP and artwork are attached to this run as artifacts."

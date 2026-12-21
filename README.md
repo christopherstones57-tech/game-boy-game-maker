@@ -27,3 +27,6 @@ The browser preview uses Web Audio to play the melody and bass as square waves p
 - Your level maps, animated hero and enemy tiles (shared enemy, bouncer, sprinter and hunter frames), eleven world block tiles, font, screen layout, tune, player speed and jump height.
 
 Run the ROM in any Game Boy emulator or flash cart. The title screen loops the tune immediately; press START or A to play.
+
+## Put it on Game Jolt
+Every push to `main` builds a browser ZIP and uploads it to Game Jolt through GJPush when the `GJPUSH_TOKEN`, `GAMEJOLT_GAME_ID` and `GAMEJOLT_PACKAGE_ID` repository secrets are set. The listing artwork lives in `artwork/` — a 1280×720 thumbnail, a 1280×320 header and two 1280×720 in-context shots — with SVG sources regenerated to PNG by the workflow. The one-time Game Jolt page, package, secret and listing setup is in [GAMEJOLT.md](GAMEJOLT.md).

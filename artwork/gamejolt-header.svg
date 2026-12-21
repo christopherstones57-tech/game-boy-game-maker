@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320">
+  <defs>
+    <radialGradient id="glowGreen" cx="0.26" cy="0.5" r="0.55">
+      <stop offset="0" stop-color="#b9ef63" stop-opacity="0.24"/>
+      <stop offset="1" stop-color="#b9ef63" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowAmber" cx="0.86" cy="0.8" r="0.5">
+      <stop offset="0" stop-color="#ffb84d" stop-opacity="0.14"/>
+      <stop offset="1" stop-color="#ffb84d" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="screenGlow" cx="0.45" cy="0.32" r="0.8">
+      <stop offset="0" stop-color="#b9ef63" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#b9ef63" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gbBody" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d9f7a2"/>
+      <stop offset="0.52" stop-color="#b9ef63"/>
+      <stop offset="1" stop-color="#7fbf3f"/>
+    </linearGradient>
+    <linearGradient id="rule" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#b9ef63"/>
+      <stop offset="0.65" stop-color="#7ed6d1"/>
+      <stop offset="1" stop-color="#7ed6d1" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#f3ecd9" stroke-opacity="0.035" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1280" height="320" fill="#0c100b"/>
+  <rect width="1280" height="320" fill="url(#glowGreen)"/>
+  <rect width="1280" height="320" fill="url(#glowAmber)"/>
+  <rect width="1280" height="320" fill="url(#grid)"/>
+
+  <!-- Game Boy header mark -->
+  <g transform="translate(310 4) scale(0.56)">
+    <rect x="20" y="12" width="320" height="520" rx="36" fill="url(#gbBody)" stroke="#5b8f29" stroke-width="7"/>
+    <rect x="248" y="38" width="56" height="10" rx="5" fill="#558125" opacity="0.7"/>
+    <rect x="238" y="58" width="66" height="10" rx="5" fill="#558125" opacity="0.5"/>
+    <circle cx="64" cy="66" r="5" fill="#ff6e61"/>
+
+    <rect x="60" y="88" width="240" height="198" rx="22" fill="#1b2711" stroke="#0c1308" stroke-width="6"/>
+    <rect x="82" y="110" width="196" height="154" rx="8" fill="#0a1107"/>
+    <rect x="82" y="110" width="196" height="154" rx="8" fill="url(#screenGlow)"/>
+
+    <polygon points="150,144 160,169 187,170 166,190 173,216 150,202 127,216 134,190 113,170 140,169" fill="#ffb84d" stroke="#fff0c2" stroke-width="3" stroke-linejoin="round"/>
+    <g fill="#ffb84d">
+      <ellipse cx="231" cy="218" rx="15" ry="11" transform="rotate(-18 231 218)"/>
+      <rect x="241" y="162" width="8" height="58" rx="3"/>
+      <path d="M249 160 C268 172 273 186 266 202 C263 190 255 180 247 176 Z"/>
+    </g>
+    <rect x="95" y="128" width="6" height="22" fill="#b9ef63"/>
+    <rect x="87" y="136" width="22" height="6" fill="#b9ef63"/>
+    <rect x="254" y="126" width="5" height="18" fill="#7ed6d1"/>
+    <rect x="247" y="132" width="18" height="5" fill="#7ed6d1"/>
+
+    <rect x="100" y="352" width="50" height="122" rx="9" fill="#1c2912" stroke="#0c1208" stroke-width="5"/>
+    <rect x="65" y="387" width="120" height="50" rx="9" fill="#1c2912" stroke="#0c1208" stroke-width="5"/>
+    <rect x="115" y="361" width="20" height="7" rx="3" fill="#4d6f2d"/>
+
+    <circle cx="286" cy="372" r="27" fill="#ffb84d" stroke="#7a4910" stroke-width="5"/>
+    <circle cx="280" cy="365" r="8" fill="#ffe0a3" opacity="0.75"/>
+    <circle cx="220" cy="408" r="27" fill="#ffb84d" stroke="#7a4910" stroke-width="5"/>
+    <circle cx="214" cy="401" r="8" fill="#ffe0a3" opacity="0.75"/>
+
+    <rect x="130" y="486" width="38" height="11" rx="5" fill="#1b2512" stroke="#0d1309" stroke-width="3"/>
+    <rect x="196" y="486" width="38" height="11" rx="5" fill="#1b2512" stroke="#0d1309" stroke-width="3"/>
+
+    <g stroke="#4f7627" stroke-width="5" stroke-linecap="round" opacity="0.8">
+      <line x1="300" y1="470" x2="326" y2="444"/>
+      <line x1="300" y1="484" x2="326" y2="458"/>
+      <line x1="300" y1="498" x2="326" y2="472"/>
+    </g>
+  </g>
+
+  <!-- Title block -->
+  <text x="560" y="102" fill="#7ed6d1" font-family="'DejaVu Sans Mono', monospace" font-size="17" font-weight="700" letter-spacing="3.5">POCKET CARTRIDGE STUDIO</text>
+  <text x="560" y="176" fill="#b9ef63" font-family="'DejaVu Sans Mono', monospace" font-size="62" font-weight="700" letter-spacing="-2">GAME BOY</text>
+  <text x="560" y="238" fill="#f3ecd9" font-family="'DejaVu Sans Mono', monospace" font-size="62" font-weight="700" letter-spacing="-2">GAME MAKER</text>
+  <rect x="560" y="256" width="440" height="4" rx="2" fill="url(#rule)"/>
+  <text x="560" y="293" fill="#b8b29f" font-family="'DejaVu Sans Mono', monospace" font-size="18" font-weight="700">Make it. Play it. Export a real .gb ROM.</text>
+
+  <!-- Decorative pixels -->
+  <rect x="1030" y="64" width="12" height="12" fill="#b9ef63" opacity="0.7"/>
+  <rect x="1054" y="44" width="6" height="6" fill="#7ed6d1" opacity="0.6"/>
+  <rect x="1012" y="90" width="6" height="24" fill="#ffb84d" opacity="0.65"/>
+  <rect x="1003" y="99" width="24" height="6" fill="#ffb84d" opacity="0.65"/>
+  <rect x="1182" y="236" width="10" height="10" fill="#b9ef63" opacity="0.55"/>
+  <rect x="1204" y="258" width="6" height="6" fill="#ffb84d" opacity="0.55"/>
+  <rect x="64" y="262" width="8" height="8" fill="#7ed6d1" opacity="0.5"/>
+</svg>
