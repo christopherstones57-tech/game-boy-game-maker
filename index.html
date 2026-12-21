@@ -25,6 +25,9 @@
       </span>
     </a>
     <div class="top-actions">
+      <button class="btn ghost" id="topSaveBtn" type="button">
+        <span class="btn-icon" aria-hidden="true">▣</span> Save project
+      </button>
       <button class="btn ghost" id="topSoundBtn" type="button">
         <span class="btn-icon" aria-hidden="true">♪</span> Sound test
       </button>
@@ -290,14 +293,44 @@
             <button class="btn sound-btn" id="soundToggleBtn" type="button" aria-pressed="false">
               <span aria-hidden="true">♪</span> <span id="soundToggleLabel">Enable preview sound</span>
             </button>
+            <button class="btn ghost sound-btn" id="resetPreviewBtn" type="button">
+              <span aria-hidden="true">↺</span> Reset live preview
+            </button>
             <span class="mini-status" id="audioStatus">Audio: waiting for a tap</span>
           </div>
+        </div>
+
+        <div class="panel save-panel" id="savePanel">
+          <div class="panel-head">
+            <div>
+              <p class="step-label">05 / SAVE PROJECT</p>
+              <h2>Save the project so far</h2>
+            </div>
+            <span class="ready-badge" id="saveBadge">Not saved</span>
+          </div>
+          <p class="field-help">Your title, pace, 17 levels, tune, bass line and art are kept in this browser as you edit. <strong>Save project so far</strong> stores them now; download a backup to keep the project outside this browser or load it on another device.</p>
+          <p class="save-status" id="saveStatus">No saved project yet. Make an edit and it will be saved in this browser automatically.</p>
+          <div class="save-actions">
+            <button class="btn primary big" id="saveProjectBtn" type="button">
+              <span aria-hidden="true">▣</span> Save project so far
+            </button>
+          </div>
+          <div class="save-tool-grid">
+            <button class="btn ghost" id="downloadProjectBtn" type="button">
+              <span aria-hidden="true">⬇</span> Download backup
+            </button>
+            <button class="btn ghost" id="loadProjectFileBtn" type="button">
+              <span aria-hidden="true">⬆</span> Load project file
+            </button>
+            <input id="projectFileInput" class="save-file-input" type="file" accept=".json,application/json,text/json" hidden>
+          </div>
+          <div class="download-fallback" id="projectDownloadFallback" aria-live="polite"></div>
         </div>
 
         <div class="panel build-panel" id="buildPanel">
           <div class="panel-head">
             <div>
-              <p class="step-label">05 / EXPORT</p>
+              <p class="step-label">06 / EXPORT</p>
               <h2>Build the ROM</h2>
             </div>
             <span class="ready-badge" id="buildBadge">Ready</span>
@@ -340,7 +373,7 @@
           <p class="step-label">HOW IT WORKS</p>
           <h2>From pocket to player</h2>
           <ol class="help-steps">
-            <li><span>1</span><div><strong>Make it.</strong> Your title, 17 levels, animated art, pace and 16-step tune are saved into the builder.</div></li>
+            <li><span>1</span><div><strong>Make it.</strong> Your title, 17 levels, animated art, pace and 16-step tune are saved into the project in this browser as you edit; download a backup or load a project file from the Save panel.</div></li>
             <li><span>2</span><div><strong>Hear it.</strong> The browser preview plays the same melody, bass line and blips through Web Audio while you jump through your levels.</div></li>
             <li><span>3</span><div><strong>Take it.</strong> Export a 32 KB ROM with a valid battery-backed header, your 17 levels, animated hero and enemies, interrupt-driven sound, sprites and the same game logic.</div></li>
           </ol>

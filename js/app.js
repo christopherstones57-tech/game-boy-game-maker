@@ -6,6 +6,10 @@
   var FRAME_MS = 1000 / 59.73; // Game Boy DMG frame rate
   var TITLE_MAX = 15;
   var BEST_SCORE_KEY = 'gbm-best-score';
+  var PROJECT_KEY = 'gbm-project';
+  var PROJECT_FORMAT = 'gbm-project';
+  var PROJECT_VERSION = 1;
+  var SAVE_DELAY_MS = 420;
 
   var state = null;
   var model = null;
@@ -62,6 +66,11 @@
   var lastTs = 0;
   var accumulator = 0;
   var lastDownloadUrl = null;
+  var lastProjectUrl = null;
+  var autosaveReady = false;
+  var saveTimer = null;
+  var lastSavedAt = 0;
+  var saveFailed = false;
   var LEVEL_ZOOMS = [1, 1.5, 2, 3, 4];
   var levelZoomIndex = 0;
   var levelPanMode = false;
@@ -87,6 +96,280 @@
       if (!global.localStorage) return;
       global.localStorage.setItem(BEST_SCORE_KEY, String(value | 0));
     } catch (err) { /* storage may be unavailable */ }
+  }
+
+  function validArtAsset(key) {
+    for (var i = 0; i < ART_ASSETS.length; i++) {
+      if (ART_ASSETS[i].key === key) return true;
+    }
+    return false;
+  }
+
+  function validLevelBrush(code) {
+    var value = Number(code);
+    for (var i = 0; i < GBM.Model.LEVEL_BRUSHES.length; i++) {
+      if (GBM.Model.LEVEL_BRUSHES[i].code === value) return true;
+    }
+    return false;
+  }
+
+  function saveClock(ts) {
+    try {
+      var d = new Date(ts);
+      var h = d.getHours();
+      var m = d.getMinutes();
+      return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
+    } catch (err) {
+      return 'just now';
+    }
+  }
+
+  // Snapshot every editable part of the project for the browser save and backups.
+  function projectData() {
+    return {
+      format: PROJECT_FORMAT,
+      version: PROJECT_VERSION,
+      savedAt: Date.now(),
+      title: state.title,
+      theme: state.theme,
+      difficulty: state.difficulty,
+      playerSpeed: state.playerSpeed,
+      jumpHeight: state.jumpHeight,
+      bpm: state.bpm,
+      steps: state.steps.slice(),
+      stepHolds: state.stepHolds.slice(),
+      bassNotes: state.bassNotes.slice(),
+      bassTriggers: state.bassTriggers.slice(),
+      levels: state.levels,
+      art: state.art,
+      artAsset: state.artAsset,
+      levelIndex: state.levelIndex,
+      bassSlot: state.bassSlot,
+      levelBrush: state.levelBrush,
+      brush: state.brush,
+      holdBrush: state.holdBrush
+    };
+  }
+
+  function readProjectSource(parsed) {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    if (parsed.format && parsed.format !== PROJECT_FORMAT) return null;
+    if (parsed.format !== PROJECT_FORMAT &&
+      !parsed.levels && !parsed.art && !parsed.steps && typeof parsed.title !== 'string') return null;
+    return parsed;
+  }
+
+  function loadStoredProject() {
+    try {
+      if (!global.localStorage) return null;
+      var raw = global.localStorage.getItem(PROJECT_KEY);
+      if (!raw) return null;
+      var source = readProjectSource(JSON.parse(raw));
+      if (!source) return null;
+      return { source: source, savedAt: Number(source.savedAt) || 0 };
+    } catch (err) {
+      return null;
+    }
+  }
+
+  // Feed a saved snapshot through the shared model so every field is validated
+  // and older or partial project files still open with sensible defaults.
+  function applyProjectState(source, savedAt) {
+    source = source || {};
+    var loaded = GBM.Model.makeModel(source);
+    state.title = loaded.title;
+    state.theme = loaded.themeKey;
+    state.difficulty = loaded.difficultyKey;
+    state.playerSpeed = loaded.speedKey;
+    state.jumpHeight = loaded.jumpHeight;
+    state.bpm = loaded.bpm;
+    state.steps = loaded.steps.slice();
+    state.stepHolds = loaded.stepHolds.slice();
+    state.bassNotes = loaded.bassNotes.slice();
+    state.bassTriggers = loaded.bassTriggers.slice();
+    state.levels = loaded.levels;
+    state.art = loaded.art;
+
+    var levelIndex = Number(source.levelIndex);
+    if (!isFinite(levelIndex)) levelIndex = 0;
+    state.levelIndex = Math.max(0, Math.min(GBM.Model.LEVEL_COUNT - 1, Math.round(levelIndex)));
+
+    var bassSlot = Number(source.bassSlot);
+    if (!isFinite(bassSlot)) bassSlot = 0;
+    state.bassSlot = Math.max(0, Math.min(3, Math.round(bassSlot)));
+
+    if (validArtAsset(source.artAsset)) state.artAsset = source.artAsset;
+    if (validLevelBrush(source.levelBrush)) state.levelBrush = Number(source.levelBrush);
+    state.brush = GBM.Model.clampInt(source.brush, 0, 15, state.brush);
+    state.holdBrush = GBM.Model.clampInt(source.holdBrush, 0, 1, state.holdBrush);
+
+    lastSavedAt = savedAt || 0;
+  }
+
+  function syncSaveUi() {
+    if (!dom.saveStatus || !dom.saveBadge) return;
+    if (saveFailed) {
+      dom.saveBadge.textContent = 'Not saved';
+      dom.saveBadge.classList.add('warn');
+      dom.saveStatus.textContent = 'Saving is unavailable in this browser. Use Download backup to keep your project.';
+      dom.saveStatus.classList.add('warn');
+      return;
+    }
+    if (lastSavedAt) {
+      var time = saveClock(lastSavedAt);
+      dom.saveBadge.textContent = 'Saved ' + time;
+      dom.saveBadge.classList.remove('warn');
+      dom.saveStatus.textContent = 'Saved in this browser at ' + time + '. Changes auto-save as you edit.';
+      dom.saveStatus.classList.remove('warn');
+    } else {
+      dom.saveBadge.textContent = 'Not saved';
+      dom.saveBadge.classList.remove('warn');
+      dom.saveStatus.textContent = 'No saved project yet. Make an edit and it will be saved in this browser automatically.';
+      dom.saveStatus.classList.remove('warn');
+    }
+  }
+
+  function saveProjectToStorage(showMessage) {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    try {
+      if (!global.localStorage) throw new Error('storage unavailable');
+      var data = projectData();
+      global.localStorage.setItem(PROJECT_KEY, JSON.stringify(data));
+      lastSavedAt = data.savedAt;
+      saveFailed = false;
+      syncSaveUi();
+      if (showMessage) {
+        toast('Project saved so far — ' + data.title + '. Kept in this browser.');
+      }
+      return true;
+    } catch (err) {
+      saveFailed = true;
+      syncSaveUi();
+      if (showMessage) toast('Could not save in this browser. Download a backup instead.');
+      return false;
+    }
+  }
+
+  function scheduleProjectSave() {
+    if (!autosaveReady) return;
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      saveTimer = null;
+      saveProjectToStorage(false);
+    }, SAVE_DELAY_MS);
+  }
+
+  function flushProjectSave() {
+    if (!autosaveReady) return;
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    saveProjectToStorage(false);
+  }
+
+  function syncEditorUiFromState() {
+    if (!dom.titleInput) return;
+    dom.titleInput.value = state.title;
+    dom.tempoInput.value = String(state.bpm);
+    dom.tempoValue.textContent = state.bpm + ' BPM';
+    syncThemeButtons();
+    syncDifficultyButtons();
+    syncSpeedButtons();
+    syncJumpButtons();
+    syncLengthButtons();
+    renderPalette();
+    renderTuneGrid();
+    renderBassEditor();
+    if (dom.artAsset) dom.artAsset.value = state.artAsset;
+    renderArtGrid();
+    renderLevelTabs();
+    renderLevelPalette();
+    refreshModel();
+    resetPreview(false);
+  }
+
+  function loadProjectFile(event) {
+    var input = event.target;
+    var file = input && input.files ? input.files[0] : null;
+    if (!file) return;
+    if (!global.FileReader) {
+      toast('Loading project files is not available in this browser.');
+      try { input.value = ''; } catch (e) { /* ignore */ }
+      return;
+    }
+    var reader = new global.FileReader();
+    reader.onload = function () {
+      try {
+        var source = readProjectSource(JSON.parse(String(reader.result)));
+        if (!source) throw new Error('not a project');
+        applyProjectState(source, Date.now());
+        syncEditorUiFromState();
+        saveProjectToStorage(false);
+        toast('Loaded ' + file.name + ' — ' + model.title + '.');
+      } catch (err) {
+        toast('Could not load that project file. Choose a .json backup saved from GBM-1.');
+      }
+      try { input.value = ''; } catch (e) { /* ignore */ }
+    };
+    reader.onerror = function () {
+      toast('Could not read that project file.');
+      try { input.value = ''; } catch (e) { /* ignore */ }
+    };
+    reader.readAsText(file);
+  }
+
+  function showProjectDownloadFallback(url, filename, text) {
+    if (!dom.projectDownloadFallback) return;
+    dom.projectDownloadFallback.textContent = '';
+    var link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.textContent = 'Download ' + filename + ' again';
+    link.className = 'download-link';
+    dom.projectDownloadFallback.appendChild(link);
+
+    // On iPhone, the share sheet saves a project backup to Files.
+    try {
+      if (global.File && global.navigator && global.navigator.share && global.navigator.canShare) {
+        var file = new global.File([text], filename, { type: 'application/json' });
+        if (global.navigator.canShare({ files: [file] })) {
+          var shareBtn = document.createElement('button');
+          shareBtn.type = 'button';
+          shareBtn.className = 'text-btn';
+          shareBtn.textContent = 'Share / save project file';
+          shareBtn.addEventListener('click', function () {
+            try {
+              var shared = global.navigator.share({
+                files: [file],
+                title: filename,
+                text: 'Game Boy Game Maker project backup'
+              });
+              if (shared && shared.catch) shared.catch(function () { /* user dismissed the share sheet */ });
+            } catch (err) {
+              toast('Sharing is not available here. Use the download link.');
+            }
+          });
+          dom.projectDownloadFallback.appendChild(shareBtn);
+        }
+      }
+    } catch (err) { /* share is optional */ }
+  }
+
+  function downloadProjectFile() {
+    var data = projectData();
+    var text = JSON.stringify(data, null, 2);
+    var filename = (model && model.fileSlug ? model.fileSlug : 'game-boy-game') + '-project.json';
+    var blob = new Blob([text], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    if (lastProjectUrl) URL.revokeObjectURL(lastProjectUrl);
+    lastProjectUrl = url;
+    triggerDownload(url, filename);
+    showProjectDownloadFallback(url, filename, text);
+    toast('Downloaded ' + filename + '. Use Load project file to bring it back.');
   }
 
   // The host preview injects a "Made with FreeMilk" badge after the app markup.
@@ -136,6 +419,10 @@
       artAsset: 'hero0'
     };
 
+    // Restore the latest saved project from this browser before the UI is built.
+    var storedProject = loadStoredProject();
+    if (storedProject) applyProjectState(storedProject.source, storedProject.savedAt);
+
     game = {
       mode: 'title',
       win: false,
@@ -184,6 +471,9 @@
     updateOverlay();
     updatePreviewCaption();
     runBuild();
+
+    autosaveReady = true;
+    syncSaveUi();
 
     lastTs = 0;
     accumulator = 0;
@@ -262,6 +552,15 @@
     dom.copyNotesBtn = $('copyNotesBtn');
     dom.toast = $('toast');
     dom.downloadFallback = $('downloadFallback');
+    dom.topSaveBtn = $('topSaveBtn');
+    dom.saveBadge = $('saveBadge');
+    dom.saveStatus = $('saveStatus');
+    dom.saveProjectBtn = $('saveProjectBtn');
+    dom.downloadProjectBtn = $('downloadProjectBtn');
+    dom.loadProjectFileBtn = $('loadProjectFileBtn');
+    dom.projectFileInput = $('projectFileInput');
+    dom.projectDownloadFallback = $('projectDownloadFallback');
+    dom.resetPreviewBtn = $('resetPreviewBtn');
   }
 
   function setupAudio() {
@@ -324,6 +623,7 @@
     bgDirty = true;
     if (dom.levelCanvas) renderLevelEditor();
     scheduleBuild();
+    scheduleProjectSave();
   }
 
   // ------------------------------------------------------------------
@@ -372,6 +672,7 @@
       btn.addEventListener('click', function () {
         state.holdBrush = Number(btn.dataset.length) ? 1 : 0;
         syncLengthButtons();
+        scheduleProjectSave();
       });
     });
 
@@ -447,6 +748,25 @@
     dom.exportBtn.addEventListener('click', exportRom);
     dom.topExportBtn.addEventListener('click', exportRom);
     dom.copyNotesBtn.addEventListener('click', copyTestNotes);
+
+    dom.topSaveBtn.addEventListener('click', function () {
+      saveProjectToStorage(true);
+    });
+    dom.saveProjectBtn.addEventListener('click', function () {
+      saveProjectToStorage(true);
+    });
+    dom.downloadProjectBtn.addEventListener('click', downloadProjectFile);
+    dom.loadProjectFileBtn.addEventListener('click', function () {
+      if (dom.projectFileInput) dom.projectFileInput.click();
+    });
+    dom.projectFileInput.addEventListener('change', loadProjectFile);
+    dom.resetPreviewBtn.addEventListener('click', function () {
+      resetPreview(true);
+    });
+    global.addEventListener('pagehide', flushProjectSave);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) flushProjectSave();
+    });
 
     dom.zoomOutBtn.addEventListener('click', function () {
       setLevelZoom(levelZoomIndex - 1);
@@ -584,6 +904,7 @@
     btn.addEventListener('click', function () {
       state.brush = index;
       renderPalette();
+      scheduleProjectSave();
     });
   }
 
@@ -689,6 +1010,7 @@
       state.bassSlot = index;
       renderBassSlots();
       renderBassPalette();
+      scheduleProjectSave();
     });
   }
 
@@ -943,6 +1265,7 @@
       renderLevelTabs();
       renderLevelPalette();
       renderLevelEditor();
+      scheduleProjectSave();
     });
   }
 
@@ -950,6 +1273,7 @@
     btn.addEventListener('click', function () {
       state.levelBrush = code;
       renderLevelPalette();
+      scheduleProjectSave();
     });
   }
 
@@ -1132,6 +1456,7 @@
     dom.artAsset.addEventListener('change', function () {
       state.artAsset = dom.artAsset.value;
       renderArtGrid();
+      scheduleProjectSave();
     });
 
     dom.artGrid.addEventListener('click', function (event) {
@@ -1525,6 +1850,38 @@
     game.animTick = 0;
     game.slideDir = 0;
     bgDirty = true;
+  }
+
+  function resetPreview(showMessage) {
+    if (!game) return;
+    if (audio) audio.stopMusic();
+    resetInput();
+    game.mode = 'title';
+    game.win = false;
+    game.levelIndex = 0;
+    game.score = 0;
+    game.lives = 3;
+    game.heroX = 1;
+    game.heroY = 12;
+    game.startX = 1;
+    game.startY = 12;
+    game.jumpLeft = 0;
+    game.vertDelay = 3;
+    game.moveDelay = 0;
+    game.prevJump = false;
+    game.prevUp = false;
+    game.jumpQueued = false;
+    game.map = null;
+    game.enemies = [];
+    game.slideDir = 0;
+    game.animTick = 0;
+    game.animFrame = 0;
+    bgDirty = true;
+    updateOverlay();
+    updatePreviewCaption();
+    if (audioEnabled && audio) audio.startLoop(true);
+    syncAudioUi();
+    if (showMessage) toast('Live preview reset. Press START / A to play from level 1.');
   }
 
   function startGame() {

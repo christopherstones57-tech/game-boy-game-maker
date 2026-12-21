@@ -1010,6 +1010,27 @@ body[data-theme="classic"] .canvas-overlay span { color: #b6db84; }
 .build-actions .ghost { padding: 0 10px; font-size: 10px; }
 .download-fallback { margin-top: 9px; font-size: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .download-link { color: var(--acid); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(185, 239, 99, 0.45); min-height: 34px; display: inline-flex; align-items: center; }
+.save-panel .panel-head { margin-bottom: 13px; }
+.save-status {
+  margin: 11px 0 0;
+  padding: 9px 11px;
+  border: 1px solid rgba(185, 239, 99, 0.28);
+  border-radius: 8px;
+  background: rgba(185, 239, 99, 0.055);
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+.save-status.warn { color: var(--amber); border-color: rgba(255, 184, 77, 0.35); background: rgba(255, 184, 77, 0.06); }
+.save-actions { margin-top: 13px; }
+.save-tool-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.save-tool-grid .btn { min-height: 42px; padding: 0 10px; font-size: 10px; }
+.save-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .build-details { margin-top: 12px; border-top: 1px solid var(--line-soft); padding-top: 10px; }
 .build-details summary { color: var(--muted); cursor: pointer; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; min-height: 30px; display: flex; align-items: center; }
 .build-details pre {
