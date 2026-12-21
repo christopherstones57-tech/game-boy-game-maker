@@ -148,7 +148,7 @@ button, a, input { -webkit-tap-highlight-color: transparent; }
 
 .btn:hover { border-color: #566045; background: var(--panel-2); }
 .btn:active { transform: translateY(1px); }
-.btn:focus-visible, .seg-btn:focus-visible, .pad-btn:focus-visible, .game-start-btn:focus-visible, .text-btn:focus-visible, .step-btn:focus-visible, .palette-btn:focus-visible, .pixel-cell:focus-visible {
+.btn:focus-visible, .seg-btn:focus-visible, .pad-btn:focus-visible, .game-start-btn:focus-visible, .text-btn:focus-visible, .step-btn:focus-visible, .palette-btn:focus-visible, .pixel-cell:focus-visible, .bass-slot-btn:focus-visible, .bass-step-btn:focus-visible {
   outline: 2px solid var(--acid);
   outline-offset: 3px;
 }
@@ -498,6 +498,93 @@ h1 span { color: var(--acid); }
 .step-btn:hover { transform: translateY(-2px); border-color: var(--acid); }
 .step-btn.playing { box-shadow: 0 0 0 2px var(--amber), 0 0 15px rgba(255, 184, 77, 0.26); border-color: var(--amber); }
 .step-btn[data-note="0"] { color: #6f7564; }
+
+.bass-editor { margin-top: 16px; padding-top: 15px; border-top: 1px solid var(--line-soft); }
+.bass-head { margin-bottom: 4px; }
+.bass-meta { color: var(--cyan); font-size: 9px; letter-spacing: 0.06em; white-space: nowrap; }
+.bass-slots {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 12px;
+}
+.bass-slot-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 49px;
+  padding: 6px 3px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #141910;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 9px;
+  font-weight: 700;
+  transition: transform 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+.bass-slot-btn small { color: var(--faint); font-size: 8px; letter-spacing: 0.05em; }
+.bass-slot-btn strong { color: var(--ink); font-size: 12px; }
+.bass-slot-btn:hover { border-color: #596546; transform: translateY(-1px); }
+.bass-slot-btn.active { border-color: var(--cyan); background: rgba(126, 214, 209, 0.1); box-shadow: 0 0 0 1px rgba(126, 214, 209, 0.15); }
+.bass-slot-btn.active small { color: var(--cyan); }
+
+.bass-palette {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 8px;
+}
+.bass-palette .palette-btn { min-height: 40px; font-size: 10px; }
+.bass-palette .palette-btn.active { background: var(--cyan); border-color: var(--cyan); color: #0c1a19; }
+
+.bass-trigger-head { margin-top: 14px; margin-bottom: 7px; }
+.bass-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; }
+.bass-step-btn {
+  position: relative;
+  min-width: 0;
+  min-height: 42px;
+  padding: 16px 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: linear-gradient(160deg, #1b2118, #141910);
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 9px;
+  font-weight: 700;
+  transition: transform 120ms ease, border-color 120ms ease, background 120ms ease;
+  overflow: hidden;
+}
+.bass-step-btn::before {
+  content: attr(data-step);
+  position: absolute;
+  left: 5px;
+  top: 4px;
+  color: #6f795e;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.bass-step-btn::after {
+  content: "";
+  position: absolute;
+  left: 7px;
+  right: 7px;
+  bottom: 4px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.bass-step-btn:hover { transform: translateY(-2px); border-color: var(--cyan); }
+.bass-step-btn.active {
+  background: linear-gradient(160deg, rgba(126, 214, 209, 0.18), rgba(126, 214, 209, 0.06));
+  border-color: rgba(126, 214, 209, 0.55);
+  color: var(--cyan);
+}
+.bass-step-btn.active::after { background: var(--cyan); box-shadow: 0 0 7px rgba(126, 214, 209, 0.45); }
 
 .tempo-row {
   display: grid;

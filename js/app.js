@@ -19,6 +19,9 @@
   var dom = {};
   var paletteButtons = [];
   var stepButtons = [];
+  var bassSlotButtons = [];
+  var bassPaletteButtons = [];
+  var bassStepButtons = [];
   var playerCells = [];
   var noteCells = [];
   var bgCanvas = null;
@@ -45,6 +48,9 @@
       steps: GBM.Model.DEFAULT_TUNE.slice(),
       bpm: 112,
       brush: 8,
+      bassNotes: GBM.Model.DEFAULT_BASS_NOTES.slice(),
+      bassTriggers: GBM.Model.DEFAULT_BASS_TRIGGERS.slice(),
+      bassSlot: 0,
       playerGrid: GBM.Model.defaultPlayerGrid(),
       noteGrid: GBM.Model.defaultNoteGrid()
     };
@@ -65,6 +71,7 @@
     bindUi();
     buildNotePalette();
     buildTuneGrid();
+    buildBassEditor();
     buildSpriteGrid(dom.playerGrid, true);
     buildSpriteGrid(dom.noteGrid, false);
     renderSpriteCells();
@@ -105,6 +112,10 @@
     dom.paceHelp = $('paceHelp');
     dom.notePalette = $('notePalette');
     dom.tuneGrid = $('tuneGrid');
+    dom.bassSlots = $('bassSlots');
+    dom.bassPalette = $('bassPalette');
+    dom.bassGrid = $('bassGrid');
+    dom.bassClearBtn = $('bassClearBtn');
     dom.tempoInput = $('tempoInput');
     dom.tempoValue = $('tempoValue');
     dom.tunePlayBtn = $('tunePlayBtn');
@@ -139,7 +150,12 @@
   function setupAudio() {
     audio = new GBM.AudioPreview({
       getConfig: function () {
-        return { steps: state.steps, bpm: state.bpm };
+        return {
+          steps: state.steps,
+          bpm: state.bpm,
+          bassNotes: state.bassNotes,
+          bassTriggers: state.bassTriggers
+        };
       },
       shouldResumeLoop: function () {
         return audioEnabled && (game.mode === 'title' || game.mode === 'playing');
@@ -167,6 +183,8 @@
       difficulty: state.difficulty,
       steps: state.steps,
       bpm: state.bpm,
+      bassNotes: state.bassNotes,
+      bassTriggers: state.bassTriggers,
       playerGrid: state.playerGrid,
       noteGrid: state.noteGrid
     };
@@ -237,6 +255,13 @@
       renderTuneGrid();
       refreshModel();
       toast('Tune reset to the default hook.');
+    });
+
+    dom.bassClearBtn.addEventListener('click', function () {
+      state.bassTriggers = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      renderBassGrid();
+      refreshModel();
+      toast('Bass triggers cleared. Switch steps back on to bring the bass in.');
     });
 
     dom.resetArtBtn.addEventListener('click', function () {
@@ -379,6 +404,116 @@
       btn.dataset.note = String(note);
       btn.textContent = note === 0 ? '—' : GBM.Model.NOTE_NAMES[note];
       btn.setAttribute('aria-label', 'Step ' + (i + 1) + ': ' + (note === 0 ? 'rest' : GBM.Model.NOTE_NAMES[note]));
+    });
+  }
+
+  function buildBassEditor() {
+    dom.bassSlots.textContent = '';
+    bassSlotButtons = [];
+    for (var i = 0; i < 4; i++) {
+      var slotBtn = document.createElement('button');
+      slotBtn.type = 'button';
+      slotBtn.className = 'bass-slot-btn';
+      var small = document.createElement('small');
+      small.textContent = 'BASS ' + (i + 1);
+      var strong = document.createElement('strong');
+      strong.textContent = '—';
+      slotBtn.appendChild(small);
+      slotBtn.appendChild(strong);
+      bindBassSlotButton(slotBtn, i);
+      dom.bassSlots.appendChild(slotBtn);
+      bassSlotButtons.push(slotBtn);
+    }
+
+    dom.bassPalette.textContent = '';
+    bassPaletteButtons = [];
+    var names = GBM.Model.BASS_NOTE_NAMES;
+    for (var n = 0; n < names.length; n++) {
+      var noteBtn = document.createElement('button');
+      noteBtn.type = 'button';
+      noteBtn.className = 'palette-btn';
+      noteBtn.textContent = names[n];
+      noteBtn.setAttribute('aria-label', 'Bass note ' + names[n]);
+      bindBassPaletteButton(noteBtn, n);
+      dom.bassPalette.appendChild(noteBtn);
+      bassPaletteButtons.push(noteBtn);
+    }
+
+    dom.bassGrid.textContent = '';
+    bassStepButtons = [];
+    for (var s = 0; s < 16; s++) {
+      var stepBtn = document.createElement('button');
+      stepBtn.type = 'button';
+      stepBtn.className = 'bass-step-btn';
+      stepBtn.dataset.step = String(s + 1);
+      bindBassStepButton(stepBtn, s);
+      dom.bassGrid.appendChild(stepBtn);
+      bassStepButtons.push(stepBtn);
+    }
+
+    renderBassEditor();
+  }
+
+  function bindBassSlotButton(btn, index) {
+    btn.addEventListener('click', function () {
+      state.bassSlot = index;
+      renderBassSlots();
+      renderBassPalette();
+    });
+  }
+
+  function bindBassPaletteButton(btn, index) {
+    btn.addEventListener('click', function () {
+      state.bassNotes[state.bassSlot] = index;
+      renderBassSlots();
+      renderBassPalette();
+      refreshModel();
+    });
+  }
+
+  function bindBassStepButton(btn, index) {
+    btn.addEventListener('click', function () {
+      state.bassTriggers[index] = state.bassTriggers[index] ? 0 : 1;
+      renderBassGrid();
+      refreshModel();
+    });
+  }
+
+  function renderBassEditor() {
+    renderBassSlots();
+    renderBassPalette();
+    renderBassGrid();
+  }
+
+  function renderBassSlots() {
+    var names = GBM.Model.BASS_NOTE_NAMES;
+    bassSlotButtons.forEach(function (btn, i) {
+      var noteIndex = state.bassNotes[i] | 0;
+      var name = names[noteIndex] || '—';
+      var strong = btn.querySelector('strong');
+      if (strong) strong.textContent = name;
+      var active = i === state.bassSlot;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.setAttribute('aria-label', 'Bass slot ' + (i + 1) + ': ' + name + (active ? ', selected' : ''));
+    });
+  }
+
+  function renderBassPalette() {
+    var current = state.bassNotes[state.bassSlot] | 0;
+    bassPaletteButtons.forEach(function (btn, i) {
+      var active = i === current;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  function renderBassGrid() {
+    bassStepButtons.forEach(function (btn, i) {
+      var active = !!state.bassTriggers[i];
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-label', 'Bass trigger step ' + (i + 1) + ': ' + (active ? 'on' : 'off'));
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
   }
 
@@ -555,12 +690,15 @@
     lines.push('Title: ' + model.title);
     lines.push('Screen style: ' + model.theme.label);
     lines.push('Pace: ' + model.difficulty.label);
-    lines.push('Tune: 16 steps at ' + state.bpm + ' BPM, bass every 4 steps');
+    lines.push('Tune: 16 steps at ' + state.bpm + ' BPM');
+    lines.push('Bass: ' + model.bassNotes.map(function (index) {
+      return GBM.Model.BASS_NOTE_NAMES[index] || '?';
+    }).join(' > ') + ' | ' + state.bassTriggers.filter(function (v) { return v; }).length + ' trigger steps');
     lines.push('Sound: pulse 1 melody, pulse 2 bass, noise channel 4 SFX');
     lines.push('');
     lines.push('BROWSER CHECK');
     lines.push('1. In the live preview, press START / A. Sound unlocks on that tap.');
-    lines.push('2. The 16-step tune loops. Arrow keys or the ◀ ▶ buttons move.');
+    lines.push('2. The 16-step tune loops, with the bass line on your lit trigger steps. Arrow keys or the ◀ ▶ buttons move.');
     lines.push('3. Catch a falling beat: score + bright noise blip.');
     lines.push('4. Miss a beat: one of 3 lives lost + lower noise blip.');
     lines.push('5. Three misses: game over and music stops. Press A or START to replay.');

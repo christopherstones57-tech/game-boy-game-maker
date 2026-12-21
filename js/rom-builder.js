@@ -16,6 +16,7 @@
     row1_over: 0x64AC,
     row2_over: 0x64C0,
     controls_row: 0x64D4,
+    bass_trigger_table: 0x64E8,
     bg_map: 0x6500,
     dma_routine: 0x6900
   };
@@ -44,7 +45,8 @@
     RAND_SEED: 0xC012,
     SPAWN_TIMER: 0xC013,
     VBLANK_FLAG: 0xC014,
-    INPUT: 0xC015
+    INPUT: 0xC015,
+    BASS_INDEX: 0xC016
   };
 
   function buildRom(options) {
@@ -93,6 +95,8 @@
     if (!built.labels.VBlankISR) throw new Error('Missing VBlankISR label');
     if (model.melodyTable.length !== 16) throw new Error('The tune table must be 16 steps');
     if (model.freqTable.length !== 32) throw new Error('The frequency table must hold 16 notes');
+    if (model.bassTable.length !== 8) throw new Error('The bass note table must hold 4 notes');
+    if (model.bassTriggerTable.length !== 16) throw new Error('The bass trigger table must hold 16 steps');
     if (model.fontTiles.length !== 59 * 16) throw new Error('The font tile table is incomplete');
     if (model.playerTileBytes.length !== 16 || model.noteTileBytes.length !== 16) {
       throw new Error('Sprite tiles must be 16 bytes each');
@@ -109,6 +113,11 @@
     checks.sound = true;
     checks.sprites = true;
 
+    var bassArmed = 0;
+    for (var bi = 0; bi < 16; bi++) if (model.bassTriggers[bi]) bassArmed++;
+    var bassNames = model.bassNotes.map(function (index) {
+      return GBM.Model.BASS_NOTE_NAMES[index] || '?';
+    }).join(' > ');
     var stepFrames = Math.max(5, Math.min(12, Math.round(896 / model.bpm)));
     log.push('GBM-1 ROM BUILDER');
     log.push('Title: ' + model.title);
@@ -116,8 +125,9 @@
     log.push('Theme: ' + model.theme.label + ' | BGP 0x' + hex2(model.theme.bgp) + ' | OBP 0x' + hex2(model.theme.obp));
     log.push('Entry point: 0x0100 -> 0x0150');
     log.push('Program: ' + codeLength + ' bytes at 0x0150-0x' + hex4(0x150 + codeLength - 1));
-    log.push('Data: 0x6000-0x6907 (font, sprites, tune, rows, BG map)');
-    log.push('Tune: 16 steps | ' + model.bpm + ' BPM | ' + stepFrames + ' frames/step | bass every 4 steps');
+    log.push('Data: 0x6000-0x6907 (font, sprites, tune, bass, rows, BG map)');
+    log.push('Tune: 16 steps | ' + model.bpm + ' BPM | ' + stepFrames + ' frames/step');
+    log.push('Bass: ' + bassNames + ' | ' + bassArmed + ' trigger steps');
     log.push('Pace: ' + model.difficulty.label + ' | ' + model.spawnFrames + ' frames/spawn | first spawn after ' + model.initialSpawn);
     log.push('Sound: NR52 power, NR50/NR51 mix, pulse 1 melody, pulse 2 bass, noise ch4 SFX');
     log.push('Sprites: player tile 64, note tile 65, OAM shadow at 0xC100, HRAM DMA at 0xFF80');
@@ -214,7 +224,8 @@
       V.SND_TICK, V.SND_ON, V.GAME_STATE, V.VBLANK_FLAG, V.INPUT,
       V.NOTE_ACTIVE, V.NOTE_ACTIVE + 1, V.NOTE_ACTIVE + 2,
       V.NOTE_X, V.NOTE_X + 1, V.NOTE_X + 2,
-      V.NOTE_Y, V.NOTE_Y + 1, V.NOTE_Y + 2
+      V.NOTE_Y, V.NOTE_Y + 1, V.NOTE_Y + 2,
+      V.BASS_INDEX
     ].forEach(function (addr) { sta(addr); });
 
     ldA(3);
@@ -352,6 +363,8 @@
     sta(V.SND_STEP);
     ldA(1);
     sta(V.SND_ON);
+    code.xor_r(R.A);
+    sta(V.BASS_INDEX);
 
     copyBlock('row1_title', 0x9820, 20);
     copyBlock('status_play', 0x9840, 20);
@@ -828,13 +841,25 @@
     code.ldh_n_a(0x14); // trigger silent note
 
     code.label('MelodyDone');
-    // Bass: every 4 melody steps, one note from C3-G2-C3-G2.
+    // Bass: pulse 2 plays the next of the four bass notes on each armed step.
     lda(V.SND_STEP);
+    code.ld_r_r(R.C, R.A);
+    code.ld_r_n(R.B, 0);
+    code.ld_hl_nn('bass_trigger_table');
+    code.add_hl_rr(0);
+    code.ld_a_hl();
+    code.and_r(R.A);
+    code.jp('SoundNoBass', 'z');
+
+    // C = current bass slot (0..3); advance the slot for the next trigger.
+    lda(V.BASS_INDEX);
+    code.ld_r_r(R.C, R.A);
+    code.inc_a();
     code.and_n(0x03);
-    code.jp('SoundNoBass', 'nz');
-    lda(V.SND_STEP);
-    code.srl_a();
-    code.srl_a(); // 0..3
+    sta(V.BASS_INDEX);
+
+    // Each bass table entry is 2 bytes (frequency low/high).
+    code.ld_a_c();
     code.add_a_r(R.A);
     code.ld_r_r(R.C, R.A);
     code.ld_r_n(R.B, 0);
@@ -920,6 +945,7 @@
     put(rom, DATA.note_tile, model.noteTileBytes);
     put(rom, DATA.freq_table, model.freqTable);
     put(rom, DATA.bass_table, model.bassTable);
+    put(rom, DATA.bass_trigger_table, model.bassTriggerTable);
     put(rom, DATA.melody_table, model.melodyTable);
     put(rom, DATA.status_title, model.statusTitle);
     put(rom, DATA.status_play, model.statusPlay);

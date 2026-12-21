@@ -11,10 +11,11 @@
   // 0 = rest, 1..15 = C major scale from C4 to C6.
   var NOTE_NAMES = ['REST', 'C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5', 'D5', 'E5', 'F5', 'G5', 'A5', 'B5', 'C6'];
   var MELODY_FREQS = [0, 261.63, 293.66, 329.63, 349.23, 392.00, 440.00, 493.88, 523.25, 587.33, 659.25, 698.46, 783.99, 880.00, 987.77, 1046.50];
-  var BASS_SEMITONES = [0, 0, 0, 0, 0, 0, 0, 0]; // filled below
-
-  // Bass line: C3, G2, C3, G2 (one note every 4 melody steps).
-  var BASS_FREQS = [130.81, 98.00, 130.81, 98.00];
+  // Four bass slots select from this low-note palette for pulse 2.
+  var BASS_NOTE_NAMES = ['C2', 'D2', 'E2', 'G2', 'A2', 'C3', 'D3', 'E3', 'G3', 'A3'];
+  var BASS_FREQS = [65.41, 73.42, 82.41, 98.00, 110.00, 130.81, 146.83, 164.81, 196.00, 220.00];
+  var DEFAULT_BASS_NOTES = [5, 3, 5, 3]; // C3, G2, C3, G2
+  var DEFAULT_BASS_TRIGGERS = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
 
   // A bright 16-step C-major hook: C5 . E5 G5 . E5 D5 . C5 E5 . G5 A5 . G5 .
   var DEFAULT_TUNE = [8, 0, 10, 12, 0, 10, 9, 0, 8, 10, 0, 12, 13, 0, 12, 0];
@@ -115,12 +116,21 @@
     return table;
   }
 
-  function makeBassTable() {
-    var table = new Uint8Array(8); // 4 little-endian entries
-    for (var i = 0; i < BASS_FREQS.length; i++) {
-      var value = gbFreqValue(BASS_FREQS[i]);
+  function makeBassTable(bassNotes) {
+    var table = new Uint8Array(8); // four little-endian entries selected by the bass slots
+    for (var i = 0; i < 4; i++) {
+      var index = clampInt(bassNotes[i], 0, BASS_FREQS.length - 1, DEFAULT_BASS_NOTES[i]);
+      var value = gbFreqValue(BASS_FREQS[index]);
       table[i * 2] = value & 0xFF;
       table[i * 2 + 1] = (value >>> 8) & 0xFF;
+    }
+    return table;
+  }
+
+  function makeBassTriggerTable(bassTriggers) {
+    var table = new Uint8Array(16);
+    for (var i = 0; i < 16; i++) {
+      table[i] = clampInt(bassTriggers[i], 0, 1, DEFAULT_BASS_TRIGGERS[i]) ? 1 : 0;
     }
     return table;
   }
@@ -152,6 +162,18 @@
     for (var i = 0; i < 16; i++) {
       var note = clampInt(sourceSteps[i], 0, 15, DEFAULT_TUNE[i]);
       steps.push(note);
+    }
+
+    var sourceBassNotes = raw.bassNotes && raw.bassNotes.length ? raw.bassNotes : DEFAULT_BASS_NOTES;
+    var bassNotes = [];
+    for (var bn = 0; bn < 4; bn++) {
+      bassNotes.push(clampInt(sourceBassNotes[bn], 0, BASS_NOTE_NAMES.length - 1, DEFAULT_BASS_NOTES[bn]));
+    }
+
+    var sourceBassTriggers = raw.bassTriggers && raw.bassTriggers.length ? raw.bassTriggers : DEFAULT_BASS_TRIGGERS;
+    var bassTriggers = [];
+    for (var bt = 0; bt < 16; bt++) {
+      bassTriggers.push(clampInt(sourceBassTriggers[bt], 0, 1, DEFAULT_BASS_TRIGGERS[bt]) ? 1 : 0);
     }
 
     var playerGrid = raw.playerGrid ? cloneGrid(raw.playerGrid) : defaultPlayerGrid();
@@ -196,6 +218,9 @@
       initialSpawn: difficulty.initialSpawn,
       melodyFreqs: MELODY_FREQS,
       bassFreqs: BASS_FREQS,
+      bassNoteNames: BASS_NOTE_NAMES,
+      bassNotes: bassNotes,
+      bassTriggers: bassTriggers,
       noteNames: NOTE_NAMES,
       playerGrid: playerGrid,
       noteGrid: noteGrid,
@@ -203,7 +228,8 @@
       noteTileBytes: font.pixelGridToTileBytes(noteGrid),
       fontTiles: fontTiles,
       freqTable: makeFreqTable(),
-      bassTable: makeBassTable(),
+      bassTable: makeBassTable(bassNotes),
+      bassTriggerTable: makeBassTriggerTable(bassTriggers),
       melodyTable: new Uint8Array(steps),
       statusTitle: statusTitle,
       statusPlay: statusPlay,
@@ -233,7 +259,10 @@
     DEFAULT_TITLE: DEFAULT_TITLE,
     NOTE_NAMES: NOTE_NAMES,
     MELODY_FREQS: MELODY_FREQS,
+    BASS_NOTE_NAMES: BASS_NOTE_NAMES,
     BASS_FREQS: BASS_FREQS,
+    DEFAULT_BASS_NOTES: DEFAULT_BASS_NOTES,
+    DEFAULT_BASS_TRIGGERS: DEFAULT_BASS_TRIGGERS,
     DEFAULT_TUNE: DEFAULT_TUNE,
     DIFFICULTY: DIFFICULTY,
     THEMES: THEMES,

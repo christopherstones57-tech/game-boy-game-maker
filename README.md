@@ -6,7 +6,7 @@ A browser studio for making a small Game Boy game, hearing it, and exporting a r
 - Title up to 15 characters, shown on the title screen and in the ROM header.
 - Two screen styles: **Midnight** and **Classic**.
 - Three paces: **Chill**, **Normal** and **Rush** (changes how often beats arrive).
-- A 16-step melody sequencer with a C-major note brush, tempo 72–180 BPM, and a fixed bass line every four steps.
+- A 16-step melody sequencer with a C-major note brush, tempo 72–180 BPM, and a bass pattern editor: four low bass notes plus a 16-step trigger grid for pulse 2.
 - Two 8×8 sprite editors for the player and the falling collectible.
 
 ## Play it
@@ -19,7 +19,7 @@ The browser preview uses Web Audio to play the melody and bass as square waves p
 - A valid cartridge header, Nintendo logo and fixed header/global checksums.
 - An interrupt-driven VBlank loop with OAM DMA.
 - Game code (player movement, three falling notes, collision, score, three lives, title and game-over screens).
-- A real Game Boy sound engine: pulse 1 for the 16-step melody, pulse 2 for the bass, and noise channel 4 for catch/miss blips.
+- A real Game Boy sound engine: pulse 1 for the 16-step melody, pulse 2 for the editable four-note bass loop and trigger pattern, and noise channel 4 for catch/miss blips.
 - Your custom sprite tiles, font, screen layout and tune.
 
 Run the ROM in any Game Boy emulator or flash cart. The title screen loops the tune immediately; press START or A to play.

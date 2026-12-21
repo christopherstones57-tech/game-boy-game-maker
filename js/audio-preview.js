@@ -8,7 +8,12 @@
   function AudioPreview(hooks) {
     hooks = hooks || {};
     this.getConfig = hooks.getConfig || function () {
-      return { steps: GBM.Model.DEFAULT_TUNE, bpm: 112 };
+      return {
+        steps: GBM.Model.DEFAULT_TUNE,
+        bpm: 112,
+        bassNotes: GBM.Model.DEFAULT_BASS_NOTES,
+        bassTriggers: GBM.Model.DEFAULT_BASS_TRIGGERS
+      };
     };
     this.shouldResumeLoop = hooks.shouldResumeLoop || function () { return false; };
     this.onChange = hooks.onChange || function () {};
@@ -19,6 +24,7 @@
     this.timer = null;
     this.mode = null; // 'loop' | 'once' | null
     this.stepIndex = 0;
+    this.bassIndex = 0;
     this.stepsLeft = 0;
     this.nextStepTime = 0;
     this.active = [];
@@ -104,15 +110,22 @@
     };
   };
 
-  AudioPreview.prototype._scheduleStep = function (note, index, time, stepSec) {
+  AudioPreview.prototype._scheduleStep = function (note, index, time, stepSec, cfg) {
     var model = GBM.Model;
     note = Math.max(0, Math.min(15, note | 0));
     if (note > 0) {
       this._tone(model.MELODY_FREQS[note], time, Math.min(stepSec * 0.95, 0.19), 0.2);
     }
-    if ((index & 3) === 0) {
-      var bass = model.BASS_FREQS[(index >> 2) & 3];
-      this._tone(bass, time, Math.min(stepSec * 3.2, 0.31), 0.14);
+
+    var triggers = cfg && cfg.bassTriggers ? cfg.bassTriggers : model.DEFAULT_BASS_TRIGGERS;
+    if (triggers && triggers[index]) {
+      var notes = cfg && cfg.bassNotes && cfg.bassNotes.length ? cfg.bassNotes : model.DEFAULT_BASS_NOTES;
+      var slot = this.bassIndex % notes.length;
+      var noteIndex = Number(notes[slot]);
+      if (!isFinite(noteIndex)) noteIndex = 0;
+      noteIndex = Math.max(0, Math.min(model.BASS_FREQS.length - 1, Math.round(noteIndex)));
+      this.bassIndex = (slot + 1) % notes.length;
+      this._tone(model.BASS_FREQS[noteIndex], time, Math.min(stepSec * 3.2, 0.31), 0.14);
     }
   };
 
@@ -130,7 +143,7 @@
     while (this.nextStepTime < now + 0.12 && guard++ < 32) {
       var idx = ((this.stepIndex % 16) + 16) % 16;
       var note = steps[idx] == null ? 0 : steps[idx];
-      this._scheduleStep(note, idx, this.nextStepTime, stepSec);
+      this._scheduleStep(note, idx, this.nextStepTime, stepSec, cfg);
       this.stepIndex = (idx + 1) % 16;
 
       if (this.mode === 'once') {
@@ -171,6 +184,7 @@
     this._silenceActive();
     this.mode = 'loop';
     this.stepIndex = 0;
+    this.bassIndex = 0;
     this.stepsLeft = 0;
     this.nextStepTime = this.ctx.currentTime + 0.06;
     this._schedule();
@@ -183,6 +197,7 @@
     this._silenceActive();
     this.mode = 'once';
     this.stepIndex = 0;
+    this.bassIndex = 0;
     this.stepsLeft = 16;
     this.nextStepTime = this.ctx.currentTime + 0.06;
     this._schedule();
@@ -192,6 +207,7 @@
 
   AudioPreview.prototype.stopMusic = function () {
     this.mode = null;
+    this.bassIndex = 0;
     this.stepsLeft = 0;
     this._silenceActive();
     this._notify();

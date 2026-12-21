@@ -108,7 +108,7 @@
               <span aria-hidden="true">▶</span> Play tune
             </button>
           </div>
-          <p class="field-help">Pick a note, then tap steps to paint a 16-step loop. It plays on the Game Boy's pulse channels, with a soft bass pulse underneath.</p>
+          <p class="field-help">Pick a note, then tap steps to paint a 16-step loop. It plays on pulse 1. The bass line below uses pulse 2: choose four low notes and the melody steps that trigger them.</p>
 
           <div class="brush-block">
             <div class="block-label-row">
@@ -123,6 +123,21 @@
 
           <div class="tune-grid-wrap">
             <div class="tune-grid" id="tuneGrid" role="group" aria-label="16-step melody sequencer"></div>
+          </div>
+
+          <div class="bass-editor">
+            <div class="block-label-row bass-head">
+              <span class="field-label">Bass line</span>
+              <span class="bass-meta">4 notes · pulse 2</span>
+            </div>
+            <p class="field-help">Pick a bass slot, choose a low note, then switch on the melody steps that trigger the next bass note. Lit steps advance through the four notes in order.</p>
+            <div class="bass-slots" id="bassSlots" role="group" aria-label="Four bass note slots"></div>
+            <div class="bass-palette" id="bassPalette" role="group" aria-label="Choose a low bass note"></div>
+            <div class="block-label-row bass-trigger-head">
+              <span class="field-label">Bass triggers</span>
+              <button class="text-btn" id="bassClearBtn" type="button">Clear triggers</button>
+            </div>
+            <div class="bass-grid" id="bassGrid" role="group" aria-label="16-step bass trigger pattern"></div>
           </div>
 
           <div class="tempo-row">
@@ -231,7 +246,7 @@
           <ul class="build-checks" id="buildChecks">
             <li data-check="asm">Code builder &amp; labels</li>
             <li data-check="header">Header checksums</li>
-            <li data-check="tune">16-step tune table</li>
+            <li data-check="tune">Tune &amp; bass tables</li>
             <li data-check="sound">Sound engine (pulse + noise)</li>
             <li data-check="sprites">Custom sprite tiles</li>
           </ul>
