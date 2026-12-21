@@ -35,17 +35,17 @@
     { key: 'hero1', label: 'Hero frame B' },
     { key: 'enemy0', label: 'Enemy frame A' },
     { key: 'enemy1', label: 'Enemy frame B' },
-    { key: 'solid', label: 'Solid block' },
-    { key: 'platform', label: 'Platform block' },
-    { key: 'bouncy', label: 'Bouncy block' },
-    { key: 'note', label: 'Note' },
-    { key: 'hazard', label: 'Hazard' },
-    { key: 'exit', label: 'Exit door' },
-    { key: 'ice', label: 'Ice block' },
-    { key: 'crumble', label: 'Crumble block' },
-    { key: 'beltR', label: 'Belt right' },
-    { key: 'beltL', label: 'Belt left' },
-    { key: 'complete', label: 'Game complete' }
+    { key: 'solid', label: 'Solid block', block: true },
+    { key: 'platform', label: 'Platform block', block: true },
+    { key: 'bouncy', label: 'Bouncy block', block: true },
+    { key: 'note', label: 'Note', block: true },
+    { key: 'hazard', label: 'Hazard', block: true },
+    { key: 'exit', label: 'Exit door', block: true },
+    { key: 'ice', label: 'Ice block', block: true },
+    { key: 'crumble', label: 'Crumble block', block: true },
+    { key: 'beltR', label: 'Belt right', block: true },
+    { key: 'beltL', label: 'Belt left', block: true },
+    { key: 'complete', label: 'Game complete', block: true }
   ];
   var bgCanvas = null;
   var bgCtx = null;
@@ -198,6 +198,8 @@
     dom.artGrid = $('artGrid');
     dom.artKindLabel = $('artKindLabel');
     dom.resetArtBtn = $('resetArtBtn');
+    dom.artEraseBlocksBtn = $('artEraseBlocksBtn');
+    dom.artFillBlocksBtn = $('artFillBlocksBtn');
     dom.previewCanvas = $('previewCanvas');
     dom.canvasOverlay = $('canvasOverlay');
     dom.upBtn = $('upBtn');
@@ -365,6 +367,14 @@
       renderArtGrid();
       refreshModel();
       toast('Graphics reset to their defaults.');
+    });
+
+    dom.artEraseBlocksBtn.addEventListener('click', function () {
+      fillAllBlocks(0, 'All block tiles erased. Paint them back in from scratch.');
+    });
+
+    dom.artFillBlocksBtn.addEventListener('click', function () {
+      fillAllBlocks(1, 'All block tiles filled with the primary ink. Tap pixels to carve details back in.');
     });
 
     dom.exportBtn.addEventListener('click', exportRom);
@@ -1060,6 +1070,29 @@
       var col = i % 8;
       updateArtCell(artCells[i], grid[row][col], i);
     }
+  }
+
+  function blockArtKeys() {
+    var keys = [];
+    for (var i = 0; i < ART_ASSETS.length; i++) {
+      if (ART_ASSETS[i].block) keys.push(ART_ASSETS[i].key);
+    }
+    return keys;
+  }
+
+  // Set every pixel of every block tile (solid, platform, ... game complete) to one ink.
+  function fillAllBlocks(ink, message) {
+    var keys = blockArtKeys();
+    for (var k = 0; k < keys.length; k++) {
+      var grid = state.art[keys[k]];
+      if (!grid) continue;
+      for (var y = 0; y < 8; y++) {
+        for (var x = 0; x < 8; x++) grid[y][x] = ink;
+      }
+    }
+    renderArtGrid();
+    refreshModel();
+    toast(message);
   }
 
   // ------------------------------------------------------------------
