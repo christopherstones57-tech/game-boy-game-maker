@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#12140f">
+  <meta name="description" content="Make a tiny Game Boy game with music and sprites, preview it in your browser, and export a real 32 KB .gb ROM.">
+  <title>Game Boy Game Maker</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="noise" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="brand" href="#top" aria-label="Game Boy Game Maker home">
+      <span class="brand-chip" aria-hidden="true">
+        <span class="brand-led"></span>
+        <span class="brand-bars"></span>
+      </span>
+      <span class="brand-copy">
+        <strong>GAME BOY</strong>
+        <small>GAME MAKER <i>·</i> ROM EXPORTER</small>
+      </span>
+    </a>
+    <div class="top-actions">
+      <button class="btn ghost" id="topSoundBtn" type="button">
+        <span class="btn-icon" aria-hidden="true">♪</span> Sound test
+      </button>
+      <button class="btn primary" id="topExportBtn" type="button">
+        Export .gb
+      </button>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero" aria-labelledby="heroTitle">
+      <div class="hero-copy">
+        <p class="eyebrow">POCKET CARTRIDGE STUDIO</p>
+        <h1 id="heroTitle">Make a game.<br><span>Export a real ROM.</span></h1>
+        <p class="hero-text">Draw sprites, write a 16-step chiptune, pick your pace, and play <em>Catch the Beats</em> right here. Then export a genuine 32 KB Game Boy ROM with the music, sound effects and your art built in.</p>
+        <ul class="hero-points" aria-label="Features">
+          <li><span aria-hidden="true">◆</span> Real .gb download</li>
+          <li><span aria-hidden="true">◆</span> Browser play + sound</li>
+          <li><span aria-hidden="true">◆</span> No uploads, no setup</li>
+        </ul>
+      </div>
+      <div class="cart-art" aria-hidden="true">
+        <div class="cart-shell">
+          <div class="cart-label">
+            <span>16-BIT? NO.</span>
+            <strong>8-BIT<br>AND A HALF</strong>
+            <i>PLAY IT LOUD</i>
+          </div>
+          <div class="cart-grip"></div>
+          <div class="cart-contacts"></div>
+        </div>
+        <span class="cart-shadow"></span>
+      </div>
+    </section>
+
+    <div class="studio-grid">
+      <section class="left-col" aria-label="Game editor">
+        <div class="panel title-panel">
+          <div class="panel-head">
+            <div>
+              <p class="step-label">01 / CARTRIDGE</p>
+              <h2>Name your game</h2>
+            </div>
+            <span class="tag">15 chars max</span>
+          </div>
+
+          <label class="field-label" for="titleInput">Game title</label>
+          <div class="title-field-wrap">
+            <input id="titleInput" name="title" type="text" maxlength="15" value="BEAT CATCHER" autocomplete="off" spellcheck="false" aria-describedby="titleHelp">
+            <span class="char-count" id="titleCount">12/15</span>
+          </div>
+          <p class="field-help" id="titleHelp">Letters, numbers and basic punctuation. Shown on the title screen and in the ROM header.</p>
+
+          <div class="option-row">
+            <fieldset class="option-group">
+              <legend>Screen style</legend>
+              <div class="segmented" id="themeControl">
+                <button type="button" class="seg-btn active" data-theme="midnight" aria-pressed="true">Midnight</button>
+                <button type="button" class="seg-btn" data-theme="classic" aria-pressed="false">Classic</button>
+              </div>
+            </fieldset>
+            <fieldset class="option-group">
+              <legend>Difficulty</legend>
+              <div class="segmented" id="difficultyControl">
+                <button type="button" class="seg-btn" data-difficulty="chill" aria-pressed="false">Chill</button>
+                <button type="button" class="seg-btn active" data-difficulty="normal" aria-pressed="true">Normal</button>
+                <button type="button" class="seg-btn" data-difficulty="rush" aria-pressed="false">Rush</button>
+              </div>
+            </fieldset>
+          </div>
+          <p class="field-help" id="paceHelp">Normal: notes drop at a steady pace. Three misses and the game is over.</p>
+        </div>
+
+        <div class="panel tune-panel">
+          <div class="panel-head">
+            <div>
+              <p class="step-label">02 / SOUND</p>
+              <h2>Write the tune</h2>
+            </div>
+            <button class="btn tiny" id="tunePlayBtn" type="button" aria-pressed="false">
+              <span aria-hidden="true">▶</span> Play tune
+            </button>
+          </div>
+          <p class="field-help">Pick a note, then tap steps to paint a 16-step loop. It plays on the Game Boy's pulse channels, with a soft bass pulse underneath.</p>
+
+          <div class="brush-block">
+            <div class="block-label-row">
+              <span class="field-label">Note brush</span>
+              <span class="inline-actions">
+                <button class="text-btn" id="tuneResetBtn" type="button">Reset tune</button>
+                <button class="text-btn" id="tuneClearBtn" type="button">Clear all</button>
+              </span>
+            </div>
+            <div class="note-palette" id="notePalette" role="group" aria-label="Choose a note to paint"></div>
+          </div>
+
+          <div class="tune-grid-wrap">
+            <div class="tune-grid" id="tuneGrid" role="group" aria-label="16-step melody sequencer"></div>
+          </div>
+
+          <div class="tempo-row">
+            <label class="field-label" for="tempoInput">Tempo</label>
+            <input id="tempoInput" type="range" min="72" max="180" step="1" value="112">
+            <output id="tempoValue" for="tempoInput">112 BPM</output>
+          </div>
+
+          <div class="sound-note">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            <p><strong>Sound is built in.</strong> The exported ROM drives the real Game Boy audio registers: pulse 1 for melody, pulse 2 for bass, noise for catch and miss effects.</p>
+          </div>
+        </div>
+
+        <div class="panel sprites-panel">
+          <div class="panel-head">
+            <div>
+              <p class="step-label">03 / SPRITES</p>
+              <h2>Draw your cast</h2>
+            </div>
+            <button class="text-btn" id="resetArtBtn" type="button">Reset art</button>
+          </div>
+          <p class="field-help">Each pixel cycles through transparent and three ink levels. These become real 8×8 Game Boy sprites in the ROM.</p>
+
+          <div class="sprite-editors">
+            <div class="sprite-editor">
+              <div class="sprite-title-row">
+                <span class="field-label">Player</span>
+                <span class="mini-legend" aria-hidden="true">
+                  <i class="sw sw0"></i><i class="sw sw1"></i><i class="sw sw2"></i><i class="sw sw3"></i>
+                </span>
+              </div>
+              <div class="pixel-grid" id="playerGrid" role="group" aria-label="8 by 8 player sprite editor"></div>
+            </div>
+            <div class="sprite-editor">
+              <div class="sprite-title-row">
+                <span class="field-label">Collectible</span>
+                <span class="mini-legend" aria-hidden="true">
+                  <i class="sw sw0"></i><i class="sw sw1"></i><i class="sw sw2"></i><i class="sw sw3"></i>
+                </span>
+              </div>
+              <div class="pixel-grid" id="noteGrid" role="group" aria-label="8 by 8 collectible sprite editor"></div>
+            </div>
+          </div>
+          <p class="field-help">Tip: tap a pixel repeatedly to cycle its ink. The preview updates instantly.</p>
+        </div>
+      </section>
+
+      <section class="right-col" aria-label="Preview and export">
+        <div class="panel preview-panel">
+          <div class="panel-head">
+            <div>
+              <p class="step-label">LIVE PREVIEW</p>
+              <h2>Test your cartridge</h2>
+            </div>
+            <span class="status-pill"><span class="dot" aria-hidden="true"></span> 160 × 144</span>
+          </div>
+
+          <div class="console-shell" id="consoleShell">
+            <div class="console-top">
+              <span class="console-brand">GBM<span>·</span>1</span>
+              <span class="power-light" aria-hidden="true"><i></i>POWER</span>
+            </div>
+            <div class="screen-frame">
+              <canvas id="previewCanvas" width="160" height="144" aria-label="Playable preview of Catch the Beats"></canvas>
+              <div class="canvas-overlay" id="canvasOverlay">
+                <span>TAP START TO PLAY</span>
+              </div>
+            </div>
+            <div class="console-bottom">
+              <button class="pad-btn" id="leftBtn" type="button" aria-label="Move left">◀</button>
+              <button class="game-start-btn" id="startBtn" type="button" aria-label="Start or press A">START / A</button>
+              <button class="pad-btn" id="rightBtn" type="button" aria-label="Move right">▶</button>
+            </div>
+          </div>
+
+          <p class="preview-caption" id="previewCaption">Press START / A to begin. Sound unlocks after that tap. Left / right moves; catch the falling beats, dodge nothing else.</p>
+          <div class="preview-action-row">
+            <button class="btn sound-btn" id="soundToggleBtn" type="button" aria-pressed="false">
+              <span aria-hidden="true">♪</span> <span id="soundToggleLabel">Enable preview sound</span>
+            </button>
+            <span class="mini-status" id="audioStatus">Audio: waiting for a tap</span>
+          </div>
+        </div>
+
+        <div class="panel build-panel" id="buildPanel">
+          <div class="panel-head">
+            <div>
+              <p class="step-label">04 / EXPORT</p>
+              <h2>Build the ROM</h2>
+            </div>
+            <span class="ready-badge" id="buildBadge">Ready</span>
+          </div>
+
+          <div class="rom-file">
+            <div class="rom-art" aria-hidden="true">
+              <span class="rom-notch"></span>
+              <span class="rom-label">GB</span>
+            </div>
+            <div class="rom-copy">
+              <strong id="romFileName">beat-catcher.gb</strong>
+              <span>32 KB · ROM ONLY · DMG · Header + global checksums fixed</span>
+            </div>
+          </div>
+
+          <ul class="build-checks" id="buildChecks">
+            <li data-check="asm">Code builder &amp; labels</li>
+            <li data-check="header">Header checksums</li>
+            <li data-check="tune">16-step tune table</li>
+            <li data-check="sound">Sound engine (pulse + noise)</li>
+            <li data-check="sprites">Custom sprite tiles</li>
+          </ul>
+
+          <div class="build-actions">
+            <button class="btn primary big" id="exportBtn" type="button">
+              <span aria-hidden="true">⬇</span> Export .gb ROM
+            </button>
+            <button class="btn ghost" id="copyNotesBtn" type="button">Copy test notes</button>
+          </div>
+          <div class="download-fallback" id="downloadFallback" aria-live="polite"></div>
+          <p class="field-help">The ROM is generated in your browser from a real SM83 program and includes the tune and sound effects you wrote. Run it in any Game Boy emulator or flash cart.</p>
+          <details class="build-details" id="buildDetails">
+            <summary>Build log</summary>
+            <pre id="buildLog" aria-live="polite">Build not run yet.</pre>
+          </details>
+        </div>
+
+        <div class="panel help-panel">
+          <p class="step-label">HOW IT WORKS</p>
+          <h2>From pocket to player</h2>
+          <ol class="help-steps">
+            <li><span>1</span><div><strong>Make it.</strong> Your title, sprites, difficulty and 16-step tune are saved into the builder.</div></li>
+            <li><span>2</span><div><strong>Hear it.</strong> The browser preview plays the same melody, bass line and blips through Web Audio.</div></li>
+            <li><span>3</span><div><strong>Take it.</strong> Export a 32 KB ROM with a valid header, interrupt-driven sound, OAM sprites and the same game logic.</div></li>
+          </ol>
+          <p class="field-help">In the game: catch falling beats with the player. A catch adds a point and a bright noise blip. A miss costs one of three lives and plays a lower blip. After three misses, press A or Start to replay.</p>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <span>GBM-1 · built in your browser</span>
+    <span>No uploads. No accounts. Just a ROM.</span>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    window.addEventListener('error', function (event) {
+      var log = document.getElementById('buildLog');
+      var badge = document.getElementById('buildBadge');
+      if (log) {
+        log.textContent = 'SCRIPT ERROR\n\n' + (event.message || 'Unknown script error') +
+          (event.filename ? '\n' + event.filename + ':' + event.lineno : '');
+      }
+      if (badge) {
+        badge.textContent = 'Script error';
+        badge.classList.add('warn');
+      }
+    });
+  </script>
+
+  <script src="js/font8x8.js" defer></script>
+  <script src="js/gbasm.js" defer></script>
+  <script src="js/game-model.js" defer></script>
+  <script src="js/rom-builder.js" defer></script>
+  <script src="js/audio-preview.js" defer></script>
+  <script src="js/app.js" defer></script>
+</body>
+</html>
