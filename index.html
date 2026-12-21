@@ -388,6 +388,14 @@
     <span>No uploads. No accounts. Just a ROM.</span>
   </footer>
 
+  <div class="page-scrollbar" id="pageScrollbar" aria-label="Page scroll bar">
+    <button class="page-scroll-btn" id="pageScrollUpBtn" type="button" aria-label="Scroll up">▲</button>
+    <div class="page-scroll-track" id="pageScrollTrack" role="scrollbar" aria-controls="top" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+      <span class="page-scroll-thumb" id="pageScrollThumb"></span>
+    </div>
+    <button class="page-scroll-btn" id="pageScrollDownBtn" type="button" aria-label="Scroll down">▼</button>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script>

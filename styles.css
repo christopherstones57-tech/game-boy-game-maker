@@ -1102,6 +1102,77 @@ footer {
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+/* Red page scroll bar fixed to the right edge of the screen. */
+.page-scrollbar {
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  right: calc(5px + env(safe-area-inset-right, 0px));
+  z-index: 30;
+  width: 26px;
+  padding: 4px 3px;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid rgba(255, 110, 97, 0.7);
+  border-radius: 999px;
+  background: rgba(16, 19, 14, 0.9);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5), 0 0 14px rgba(255, 110, 97, 0.2);
+  touch-action: none;
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+}
+.page-scrollbar.show { display: flex; }
+.page-scroll-btn {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 110, 97, 0.62);
+  border-radius: 999px;
+  background: rgba(255, 110, 97, 0.14);
+  color: #ff948a;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: none;
+}
+.page-scroll-btn:active { background: var(--danger); border-color: var(--danger); color: #1c0b09; }
+.page-scroll-btn.at-end { opacity: 0.38; }
+.page-scroll-btn:focus-visible, .page-scroll-track:focus-visible { outline: 2px solid var(--danger); outline-offset: 2px; }
+.page-scroll-track {
+  position: relative;
+  flex: 1 1 auto;
+  width: 12px;
+  min-height: 54px;
+  border: 1px solid rgba(255, 110, 97, 0.32);
+  border-radius: 999px;
+  background: rgba(255, 110, 97, 0.12);
+  cursor: pointer;
+  touch-action: none;
+}
+.page-scroll-thumb {
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  top: 0;
+  height: 36px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ff9389, #ff5446);
+  box-shadow: 0 0 9px rgba(255, 110, 97, 0.7);
+  cursor: grab;
+  will-change: transform;
+}
+.page-scrollbar.dragging .page-scroll-thumb { cursor: grabbing; background: linear-gradient(180deg, #ffb0a7, #ff6e61); }
+
+@media (max-width: 750px) {
+  .topbar, main, footer { padding-right: calc(clamp(16px, 4vw, 38px) + 22px); }
+}
+
 @media (max-width: 930px) {
   .hero { grid-template-columns: 1fr; padding-top: 22px; gap: 20px; }
   .cart-art { display: none; }

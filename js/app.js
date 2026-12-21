@@ -451,6 +451,7 @@
     setupAudio();
     setupCanvas();
     bindUi();
+    setupPageScrollbar();
     buildNotePalette();
     buildTuneGrid();
     buildBassEditor();
@@ -561,6 +562,11 @@
     dom.projectFileInput = $('projectFileInput');
     dom.projectDownloadFallback = $('projectDownloadFallback');
     dom.resetPreviewBtn = $('resetPreviewBtn');
+    dom.pageScrollbar = $('pageScrollbar');
+    dom.pageScrollUpBtn = $('pageScrollUpBtn');
+    dom.pageScrollDownBtn = $('pageScrollDownBtn');
+    dom.pageScrollTrack = $('pageScrollTrack');
+    dom.pageScrollThumb = $('pageScrollThumb');
   }
 
   function setupAudio() {
@@ -2660,6 +2666,195 @@
     if (event.key === 'ArrowDown') kbdKeys.down = false;
     if (event.code === 'Space' || event.key === 'Enter' || event.code === 'KeyA') kbdKeys.jump = false;
     syncHeldKeys();
+  }
+
+  // ------------------------------------------------------------------
+  // Red page scroll bar on the right edge of the screen
+  // ------------------------------------------------------------------
+  function pageScrollMax() {
+    var doc = document.documentElement;
+    var view = global.innerHeight || (doc ? doc.clientHeight : 0) || 0;
+    var total = doc ? doc.scrollHeight : 0;
+    return Math.max(0, total - view);
+  }
+
+  function pageScrollTop() {
+    return global.pageYOffset || (document.documentElement ? document.documentElement.scrollTop : 0) || 0;
+  }
+
+  function setInstantScroll(on) {
+    var doc = document.documentElement;
+    if (doc && doc.style) doc.style.scrollBehavior = on ? 'auto' : '';
+  }
+
+  function jumpPageTo(y) {
+    var target = Math.max(0, Math.min(pageScrollMax(), Math.round(y)));
+    global.scrollTo(0, target);
+    updatePageScrollbar();
+  }
+
+  function glidePageBy(delta) {
+    var max = pageScrollMax();
+    if (max <= 0) return;
+    var target = Math.max(0, Math.min(max, pageScrollTop() + delta));
+    global.scrollTo({ top: target, left: 0, behavior: 'smooth' });
+    updatePageScrollbar();
+  }
+
+  function updatePageScrollbar() {
+    if (!dom.pageScrollbar || !dom.pageScrollTrack || !dom.pageScrollThumb) return;
+    var max = pageScrollMax();
+    if (max <= 0) {
+      dom.pageScrollbar.classList.remove('show');
+      return;
+    }
+    dom.pageScrollbar.classList.add('show');
+    var doc = document.documentElement;
+    var view = global.innerHeight || (doc ? doc.clientHeight : 0) || 0;
+    var total = Math.max(view, doc ? doc.scrollHeight : 0);
+    var trackH = dom.pageScrollTrack.clientHeight;
+    if (trackH <= 0) return;
+    var ratio = total > 0 ? view / total : 1;
+    var thumbH = Math.round(trackH * Math.min(1, Math.max(0.08, ratio)));
+    if (thumbH < 30) thumbH = Math.min(30, trackH);
+    if (thumbH > trackH - 6) thumbH = Math.max(18, trackH - 6);
+    var travel = Math.max(1, trackH - thumbH);
+    var pos = max > 0 ? Math.max(0, Math.min(1, pageScrollTop() / max)) : 0;
+    dom.pageScrollThumb.style.height = thumbH + 'px';
+    dom.pageScrollThumb.style.transform = 'translateY(' + Math.round(pos * travel) + 'px)';
+    dom.pageScrollTrack.setAttribute('aria-valuenow', String(Math.round(pos * 100)));
+    dom.pageScrollUpBtn.classList.toggle('at-end', pos <= 0.001);
+    dom.pageScrollDownBtn.classList.toggle('at-end', pos >= 0.999);
+  }
+
+  function setupPageScrollbar() {
+    if (!dom.pageScrollbar || !dom.pageScrollTrack || !dom.pageScrollThumb) return;
+
+    function scanStep() {
+      return Math.max(140, Math.round((global.innerHeight || 600) * 0.72));
+    }
+
+    function bindScrollButton(btn, dir) {
+      if (!btn) return;
+      var holdTimer = null;
+      var repeatTimer = null;
+      var repeated = false;
+      var instant = false;
+      function stopHold() {
+        if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+        if (repeatTimer) { clearInterval(repeatTimer); repeatTimer = null; }
+        if (instant) { instant = false; setInstantScroll(false); }
+      }
+      function releaseHold() {
+        stopHold();
+        // Let the click that follows this release see the repeated flag.
+        setTimeout(function () { repeated = false; }, 0);
+      }
+      btn.addEventListener('pointerdown', function (event) {
+        if (event.button !== undefined && event.button !== 0) return;
+        repeated = false;
+        stopHold();
+        holdTimer = setTimeout(function () {
+          holdTimer = null;
+          repeated = true;
+          instant = true;
+          setInstantScroll(true);
+          jumpPageTo(pageScrollTop() + dir * Math.round(scanStep() * 0.3));
+          repeatTimer = setInterval(function () {
+            jumpPageTo(pageScrollTop() + dir * Math.round(scanStep() * 0.3));
+          }, 90);
+        }, 360);
+      });
+      btn.addEventListener('click', function () {
+        if (repeated) { repeated = false; return; }
+        glidePageBy(dir * scanStep());
+      });
+      global.addEventListener('pointerup', releaseHold);
+      global.addEventListener('pointercancel', releaseHold);
+    }
+
+    bindScrollButton(dom.pageScrollUpBtn, -1);
+    bindScrollButton(dom.pageScrollDownBtn, 1);
+
+    var track = dom.pageScrollTrack;
+    var thumb = dom.pageScrollThumb;
+    var dragId = null;
+    var grab = 0;
+
+    function scrollFromPointer(clientY) {
+      var rect = track.getBoundingClientRect();
+      var trackH = rect.height;
+      var thumbH = thumb.offsetHeight;
+      var travel = Math.max(1, trackH - thumbH);
+      var y = clientY - rect.top - grab;
+      var ratio = Math.max(0, Math.min(1, y / travel));
+      jumpPageTo(ratio * pageScrollMax());
+    }
+
+    track.addEventListener('pointerdown', function (event) {
+      if (event.button !== undefined && event.button !== 0) return;
+      if (pageScrollMax() <= 0) return;
+      event.preventDefault();
+      var thumbRect = thumb.getBoundingClientRect();
+      if (event.clientY >= thumbRect.top && event.clientY <= thumbRect.bottom) {
+        grab = event.clientY - thumbRect.top;
+      } else {
+        grab = Math.round(thumb.offsetHeight / 2);
+      }
+      dragId = event.pointerId;
+      dom.pageScrollbar.classList.add('dragging');
+      setInstantScroll(true);
+      try { track.setPointerCapture(event.pointerId); } catch (err) { /* optional */ }
+      scrollFromPointer(event.clientY);
+    });
+    track.addEventListener('pointermove', function (event) {
+      if (dragId === null || event.pointerId !== dragId) return;
+      event.preventDefault();
+      scrollFromPointer(event.clientY);
+    });
+    function endDrag(event) {
+      if (dragId === null) return;
+      if (event && event.pointerId !== undefined && event.pointerId !== dragId) return;
+      dragId = null;
+      dom.pageScrollbar.classList.remove('dragging');
+      setInstantScroll(false);
+      updatePageScrollbar();
+    }
+    track.addEventListener('pointerup', endDrag);
+    track.addEventListener('pointercancel', endDrag);
+    track.addEventListener('lostpointercapture', endDrag);
+
+    track.addEventListener('keydown', function (event) {
+      var step = Math.round(scanStep() * 0.3);
+      if (event.key === 'ArrowUp') glidePageBy(-step);
+      else if (event.key === 'ArrowDown') glidePageBy(step);
+      else if (event.key === 'PageUp') glidePageBy(-scanStep());
+      else if (event.key === 'PageDown') glidePageBy(scanStep());
+      else if (event.key === 'Home') jumpPageTo(0);
+      else if (event.key === 'End') jumpPageTo(pageScrollMax());
+      else return;
+      event.preventDefault();
+      event.stopPropagation();
+    });
+
+    global.addEventListener('scroll', updatePageScrollbar, { passive: true });
+    global.addEventListener('resize', updatePageScrollbar);
+    global.addEventListener('orientationchange', function () {
+      setTimeout(updatePageScrollbar, 120);
+      setTimeout(updatePageScrollbar, 420);
+    });
+    document.addEventListener('toggle', function () {
+      setTimeout(updatePageScrollbar, 30);
+    }, true);
+    if (global.ResizeObserver) {
+      try {
+        var observer = new global.ResizeObserver(function () { updatePageScrollbar(); });
+        observer.observe(document.body);
+      } catch (err) { /* content tracking is optional */ }
+    }
+    updatePageScrollbar();
+    setTimeout(updatePageScrollbar, 80);
+    setTimeout(updatePageScrollbar, 700);
   }
 
   function toast(message) {
