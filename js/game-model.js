@@ -15,12 +15,30 @@
   var BASS_NOTE_NAMES = ['C2', 'D2', 'E2', 'G2', 'A2', 'C3', 'D3', 'E3', 'G3', 'A3'];
   var BASS_FREQS = [65.41, 73.42, 82.41, 98.00, 110.00, 130.81, 146.83, 164.81, 196.00, 220.00];
   var DEFAULT_BASS_NOTES = [5, 3, 5, 3]; // C3, G2, C3, G2
-  var DEFAULT_BASS_TRIGGERS = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
 
-  // A bright 16-step C-major hook: C5 . E5 G5 . E5 D5 . C5 E5 . G5 A5 . G5 .
-  var DEFAULT_TUNE = [8, 0, 10, 12, 0, 10, 9, 0, 8, 10, 0, 12, 13, 0, 12, 0];
+  var TUNE_STEPS = 64; // 64-step melody loop (four 16-step phrases)
+
+  var DEFAULT_BASS_TRIGGERS = [
+    1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0,
+    1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0,
+    1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0,
+    1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0
+  ];
+
+  // A 64-step C-major hook: phrase A, phrase B, phrase A again, then a climb.
+  var DEFAULT_TUNE = [
+    8, 0, 10, 12, 0, 10, 9, 0, 8, 10, 0, 12, 13, 0, 12, 0,
+    10, 0, 9, 8, 0, 10, 12, 0, 10, 9, 0, 8, 9, 0, 10, 0,
+    8, 0, 10, 12, 0, 10, 9, 0, 8, 10, 0, 12, 13, 0, 12, 0,
+    12, 0, 13, 12, 0, 10, 12, 0, 13, 0, 15, 13, 0, 12, 10, 0
+  ];
   // 0 = short pluck, 1 = held note (slower envelope, longer ring).
-  var DEFAULT_TUNE_HOLDS = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  var DEFAULT_TUNE_HOLDS = [
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+  ];
 
   // Player speed presets: frames the hero waits between tile steps.
   var SPEEDS = {
@@ -43,8 +61,43 @@
   var DEFAULT_JUMP_HEIGHT = 2;
 
   var LEVEL_COUNT = 17;
-  var LEVEL_WIDTH = 20;
+  var LEVEL_WIDTH = 40; // 40 tiles wide (two screens); the camera scrolls sideways
   var LEVEL_HEIGHT = 14;
+  var VIEW_WIDTH = 20; // visible tiles across the 160-pixel screen
+
+  // Elevator blocks: 4 directions x 8 travel distances. A painted elevator
+  // tile stores its direction and distance in its level code.
+  // Code = ELEVATOR_CODE_BASE + dir * ELEVATOR_DIST_MAX + (distance - 1).
+  var ELEVATOR_CODE_BASE = 19;
+  var ELEVATOR_DIST_MAX = 8;
+  var ELEVATOR_DIRS = [
+    { dir: 0, key: 'up', label: 'Up', dx: 0, dy: -1 },
+    { dir: 1, key: 'down', label: 'Down', dx: 0, dy: 1 },
+    { dir: 2, key: 'left', label: 'Left', dx: -1, dy: 0 },
+    { dir: 3, key: 'right', label: 'Right', dx: 1, dy: 0 }
+  ];
+  var ELEVATOR_SHADOW_CODE = ELEVATOR_CODE_BASE; // cell marker while an elevator moves
+  var ELEVATOR_STEP_FRAMES = 40; // one elevator tile step every 40 frames
+  var ELEVATOR_SLOTS = 8; // elevators that move in the exported ROM (more stay still)
+  // Animated spike block: pops up for half of every 2-second cycle.
+  var SPIKE_CODE = ELEVATOR_CODE_BASE + ELEVATOR_DIRS.length * ELEVATOR_DIST_MAX; // 51
+  var SPIKE_PERIOD = 120; // frames in one down + up cycle
+  var SPIKE_UP_AT = 60; // frame in the cycle when the spikes pop up
+
+  function elevatorCode(dir, dist) {
+    var d = clampInt(dir, 0, ELEVATOR_DIRS.length - 1, 0);
+    var n = clampInt(dist, 1, ELEVATOR_DIST_MAX, 1);
+    return ELEVATOR_CODE_BASE + d * ELEVATOR_DIST_MAX + (n - 1);
+  }
+
+  function isElevatorCode(code) {
+    return code >= ELEVATOR_CODE_BASE && code < SPIKE_CODE;
+  }
+
+  function decodeElevator(code) {
+    var n = code - ELEVATOR_CODE_BASE;
+    return { dir: n >> 3, dist: (n & 7) + 1 };
+  }
 
   // Level enemy tiles: map code -> enemy type, art frames and palette letter.
   // Walker, flyer and chaser share the default enemy frames; bouncer,
@@ -62,7 +115,8 @@
   // 0 empty, 1 solid, 2 platform, 3 bouncy, 4 note, 5 hazard,
   // 6 exit, 7 start, 8 walker, 9 flyer, 10 chaser,
   // 11 ice, 12 crumble, 13 belt right, 14 belt left, 15 game complete,
-  // 16 bouncer, 17 sprinter, 18 hunter.
+  // 16 bouncer, 17 sprinter, 18 hunter, 19..50 elevators (dir + distance),
+  // 51 animated spikes.
   var LEVEL_BRUSHES = [
     { code: 0, label: 'Empty' },
     { code: 1, label: 'Solid' },
@@ -81,7 +135,9 @@
     { code: 12, label: 'Crumble' },
     { code: 13, label: 'Belt right' },
     { code: 14, label: 'Belt left' },
-    { code: 15, label: 'Game complete' }
+    { code: 15, label: 'Game complete' },
+    { code: ELEVATOR_CODE_BASE, label: 'Elevator' },
+    { code: SPIKE_CODE, label: 'Spikes' }
   );
 
   function enemyBrushForCode(code) {
@@ -104,10 +160,18 @@
   }
 
   // Level codes -> Game Boy BG tile index (0 = empty; enemies are sprites).
-  var LEVEL_BG_TILES = [0, 60, 61, 62, 63, 64, 65, 0, 0, 0, 0, 66, 67, 68, 69, 70, 0, 0, 0];
+  // World tiles are 11 blocks plus the elevator tile and two spike frames.
   var LEVEL_TILE_BASE = 60;
-  var WORLD_TILE_COUNT = 11; // solid, platform, bouncy, note, hazard, exit, ice, crumble, belt right, belt left, game complete
+  var ELEVATOR_TILE = LEVEL_TILE_BASE + 11; // 71
+  var SPIKE_DOWN_TILE = LEVEL_TILE_BASE + 12; // 72
+  var SPIKE_TILE = LEVEL_TILE_BASE + 13; // 73
+  var WORLD_TILE_COUNT = 14; // solid, platform, bouncy, note, hazard, exit, ice, crumble, belt right, belt left, game complete, elevator, spikes down, spikes up
   var ACTOR_TILE_COUNT = 10; // hero A/B, shared enemy A/B, bouncer A/B, sprinter A/B, hunter A/B
+  var LEVEL_BG_TILES = [0, 60, 61, 62, 63, 64, 65, 0, 0, 0, 0, 66, 67, 68, 69, 70, 0, 0, 0];
+  for (var levelTileCode = ELEVATOR_CODE_BASE; levelTileCode < SPIKE_CODE; levelTileCode++) {
+    LEVEL_BG_TILES[levelTileCode] = ELEVATOR_TILE;
+  }
+  LEVEL_BG_TILES[SPIKE_CODE] = SPIKE_TILE;
 
   var THEMES = {
     midnight: {
@@ -237,37 +301,53 @@
       if (x >= 0 && x < LEVEL_WIDTH && y >= 0 && y < LEVEL_HEIGHT) level[y][x] = code;
     }
 
-    // Ground.
+    // Ground across the whole 40-tile width.
     for (var gx = 0; gx < LEVEL_WIDTH; gx++) set(gx, 13, 1);
-    // One-way platforms.
+    // One-way platforms in the left and right halves.
     for (var p1 = 4; p1 <= 7; p1++) set(p1, 11, 2);
     for (var p2 = 13; p2 <= 16; p2++) set(p2, 11, 2);
     for (var p3 = 8; p3 <= 11; p3++) set(p3, 9, 2);
     for (var p4 = 4; p4 <= 6; p4++) set(p4, 7, 2);
     for (var p5 = 14; p5 <= 16; p5++) set(p5, 7, 2);
+    for (var p6 = 24; p6 <= 27; p6++) set(p6, 11, 2);
+    for (var p7 = 33; p7 <= 36; p7++) set(p7, 11, 2);
+    for (var p8 = 28; p8 <= 31; p8++) set(p8, 9, 2);
+    for (var p9 = 24; p9 <= 26; p9++) set(p9, 7, 2);
+    for (var p10 = 34; p10 <= 36; p10++) set(p10, 7, 2);
 
-    // Notes on the platforms.
+    // Notes on the platforms, five in each half.
     set(5, 10, 4);
     set(14, 10, 4);
     set(9, 8, 4);
     set(5, 6, 4);
     set(15, 6, 4);
+    set(25, 10, 4);
+    set(34, 10, 4);
+    set(29, 8, 4);
+    set(25, 6, 4);
+    set(35, 6, 4);
 
     set(1, 12, 7); // start
-    set(18, 12, 6); // exit
+    set(38, 12, 6); // exit at the far right of the wide level
 
     if (index === 0) {
       set(12, 12, 8); // walker on the ground
+      set(28, 12, 8); // walker in the right half
     } else if (index === 1) {
       set(9, 12, 5); // hazard
       set(10, 4, 9); // flyer
       set(4, 4, 16); // bouncer
       set(11, 13, 11); // ice on the ground
+      set(6, 12, SPIKE_CODE); // popping spikes on the ground
+      set(26, 12, 8); // walker in the right half
+      set(30, 4, 9); // flyer in the right half
     } else if (index === 2) {
       set(9, 12, 5);
       set(6, 12, 8);
       set(14, 12, 10); // chaser
       set(15, 11, 12); // crumble platform
+      set(12, 12, elevatorCode(0, 3)); // elevator riding up 3 tiles
+      set(28, 12, 8); // walker in the right half
     } else if (index === 3) {
       set(6, 11, 3); // bouncy platform
       set(12, 12, 5);
@@ -275,6 +355,8 @@
       set(10, 4, 9);
       set(4, 12, 17); // sprinter on the ground
       set(14, 11, 13); // belt right
+      set(26, 12, 8); // walker in the right half
+      set(30, 4, 9); // flyer in the right half
     } else if (index === 4) {
       set(9, 9, 3); // bouncy platform
       set(7, 12, 5);
@@ -282,6 +364,8 @@
       set(10, 4, 9);
       set(4, 6, 18); // hunter patrolling the air
       set(10, 9, 14); // belt left
+      set(28, 12, 8); // walker in the right half
+      set(36, 4, 16); // bouncer in the right half
     } else {
       set(6, 11, 3);
       set(15, 11, 3);
@@ -293,6 +377,9 @@
       set(5, 11, 12); // crumble platform
       set(8, 13, 11); // ice on the ground
       set(15, 5, 15); // game complete block above the top platform
+      set(26, 12, 8); // walker in the right half
+      set(30, 4, 9); // flyer in the right half
+      if (index >= 8) set(22, 12, elevatorCode(0, 3)); // right-half elevator
       if (index >= 6) {
         // Later levels add the newer enemies and a few extra hazards.
         var extra = (index - 6) % 4;
@@ -556,6 +643,36 @@
         [1, 1, 2, 1, 2, 1, 2, 1],
         [1, 2, 1, 2, 1, 2, 1, 1],
         [1, 1, 1, 1, 1, 1, 1, 1]
+      ],
+      elevator: [
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 2, 2, 2, 2, 2, 2, 1],
+        [1, 2, 3, 2, 2, 3, 2, 1],
+        [1, 2, 2, 3, 3, 2, 2, 1],
+        [1, 2, 2, 3, 3, 2, 2, 1],
+        [1, 2, 3, 2, 2, 3, 2, 1],
+        [1, 2, 2, 2, 2, 2, 2, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1]
+      ],
+      spikesDown: [
+        [0, 0, 0, 0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0, 0, 0],
+        [1, 0, 1, 0, 1, 0, 1, 0],
+        [2, 1, 2, 1, 2, 1, 2, 1]
+      ],
+      spikesUp: [
+        [0, 0, 0, 0, 0, 0, 0, 0],
+        [1, 0, 1, 0, 1, 0, 1, 0],
+        [1, 0, 1, 0, 1, 0, 1, 0],
+        [2, 1, 2, 1, 2, 1, 2, 1],
+        [2, 1, 2, 1, 2, 1, 2, 1],
+        [3, 2, 3, 2, 3, 2, 3, 2],
+        [3, 2, 3, 2, 3, 2, 3, 2],
+        [2, 2, 2, 2, 2, 2, 2, 2]
       ]
     };
   }
@@ -563,7 +680,7 @@
   function makeArt(rawArt) {
     var def = defaultArt();
     var out = {};
-    var names = ['hero0', 'hero1', 'enemy0', 'enemy1', 'bouncer0', 'bouncer1', 'sprinter0', 'sprinter1', 'hunter0', 'hunter1', 'solid', 'platform', 'bouncy', 'note', 'hazard', 'exit', 'ice', 'crumble', 'beltR', 'beltL', 'complete'];
+    var names = ['hero0', 'hero1', 'enemy0', 'enemy1', 'bouncer0', 'bouncer1', 'sprinter0', 'sprinter1', 'hunter0', 'hunter1', 'solid', 'platform', 'bouncy', 'note', 'hazard', 'exit', 'ice', 'crumble', 'beltR', 'beltL', 'complete', 'elevator', 'spikesDown', 'spikesUp'];
     for (var i = 0; i < names.length; i++) {
       var name = names[i];
       out[name] = rawArt && rawArt[name] ? cloneGrid(rawArt[name]) : def[name];
@@ -586,7 +703,7 @@
 
   function makeWorldTiles(art) {
     var font = GBM.font;
-    var names = ['solid', 'platform', 'bouncy', 'note', 'hazard', 'exit', 'ice', 'crumble', 'beltR', 'beltL', 'complete'];
+    var names = ['solid', 'platform', 'bouncy', 'note', 'hazard', 'exit', 'ice', 'crumble', 'beltR', 'beltL', 'complete', 'elevator', 'spikesDown', 'spikesUp'];
     var out = new Uint8Array(WORLD_TILE_COUNT * 16);
     for (var i = 0; i < names.length; i++) {
       out.set(font.pixelGridToTileBytes(invertGrid(art[names[i]])), i * 16);
@@ -626,8 +743,8 @@
   }
 
   function makeBassTriggerTable(bassTriggers) {
-    var table = new Uint8Array(16);
-    for (var i = 0; i < 16; i++) {
+    var table = new Uint8Array(TUNE_STEPS);
+    for (var i = 0; i < TUNE_STEPS; i++) {
       table[i] = clampInt(bassTriggers[i], 0, 1, DEFAULT_BASS_TRIGGERS[i]) ? 1 : 0;
     }
     return table;
@@ -661,14 +778,14 @@
     var bpm = clampInt(raw.bpm, 72, 180, 112);
     var sourceSteps = raw.steps && raw.steps.length ? raw.steps : DEFAULT_TUNE;
     var steps = [];
-    for (var i = 0; i < 16; i++) {
+    for (var i = 0; i < TUNE_STEPS; i++) {
       var note = clampInt(sourceSteps[i], 0, 15, DEFAULT_TUNE[i]);
       steps.push(note);
     }
 
     var sourceHolds = raw.stepHolds && raw.stepHolds.length ? raw.stepHolds : DEFAULT_TUNE_HOLDS;
     var stepHolds = [];
-    for (var sh = 0; sh < 16; sh++) {
+    for (var sh = 0; sh < TUNE_STEPS; sh++) {
       var held = clampInt(sourceHolds[sh], 0, 1, DEFAULT_TUNE_HOLDS[sh]) ? 1 : 0;
       stepHolds.push(steps[sh] ? held : 0);
     }
@@ -681,7 +798,7 @@
 
     var sourceBassTriggers = raw.bassTriggers && raw.bassTriggers.length ? raw.bassTriggers : DEFAULT_BASS_TRIGGERS;
     var bassTriggers = [];
-    for (var bt = 0; bt < 16; bt++) {
+    for (var bt = 0; bt < TUNE_STEPS; bt++) {
       bassTriggers.push(clampInt(sourceBassTriggers[bt], 0, 1, DEFAULT_BASS_TRIGGERS[bt]) ? 1 : 0);
     }
 
@@ -741,8 +858,10 @@
     var row1Level = font.rowTiles('LEVEL 1', 'center', 20);
     var row1Win = font.rowTiles('GAME COMPLETE', 'center', 20);
     var row2Win = font.rowTiles('SCORE 000  PRESS A', 'center', 20);
-    var row1Over = font.rowTiles('GAME OVER  SCORE 000', 'left', 20);
-    var row2Over = font.rowTiles('BEST 000  PRESS A', 'center', 20);
+    var row1Over = font.rowTiles('GAME OVER', 'center', 20);
+    var row2Over = font.rowTiles('SCORE 000', 'center', 20);
+    var row3Over = font.rowTiles('BEST 000', 'center', 20);
+    var row4Over = font.rowTiles('PLEASE WAIT', 'center', 20);
     var controlsRow = font.rowTiles('D-PAD MOVE  A: JUMP', 'center', 20);
     var titleRow = font.rowTiles(safeTitle, 'center', 20);
 
@@ -767,6 +886,7 @@
       speed: speed,
       jumpHeight: jumpHeight,
       bpm: bpm,
+      tuneSteps: TUNE_STEPS,
       steps: steps,
       stepsArray: new Uint8Array(steps),
       stepHolds: stepHolds,
@@ -804,6 +924,8 @@
       row2Win: row2Win,
       row1Over: row1Over,
       row2Over: row2Over,
+      row3Over: row3Over,
+      row4Over: row4Over,
       controlsRow: controlsRow,
       titleRow: titleRow,
       bgMap: bgMap,
@@ -831,6 +953,7 @@
     BASS_FREQS: BASS_FREQS,
     DEFAULT_BASS_NOTES: DEFAULT_BASS_NOTES,
     DEFAULT_BASS_TRIGGERS: DEFAULT_BASS_TRIGGERS,
+    TUNE_STEPS: TUNE_STEPS,
     DEFAULT_TUNE: DEFAULT_TUNE,
     DEFAULT_TUNE_HOLDS: DEFAULT_TUNE_HOLDS,
     SPEEDS: SPEEDS,
@@ -843,6 +966,19 @@
     LEVEL_COUNT: LEVEL_COUNT,
     LEVEL_WIDTH: LEVEL_WIDTH,
     LEVEL_HEIGHT: LEVEL_HEIGHT,
+    VIEW_WIDTH: VIEW_WIDTH,
+    ELEVATOR_CODE_BASE: ELEVATOR_CODE_BASE,
+    ELEVATOR_DIST_MAX: ELEVATOR_DIST_MAX,
+    ELEVATOR_DIRS: ELEVATOR_DIRS,
+    ELEVATOR_SHADOW_CODE: ELEVATOR_SHADOW_CODE,
+    ELEVATOR_STEP_FRAMES: ELEVATOR_STEP_FRAMES,
+    ELEVATOR_SLOTS: ELEVATOR_SLOTS,
+    SPIKE_CODE: SPIKE_CODE,
+    SPIKE_PERIOD: SPIKE_PERIOD,
+    SPIKE_UP_AT: SPIKE_UP_AT,
+    elevatorCode: elevatorCode,
+    isElevatorCode: isElevatorCode,
+    decodeElevator: decodeElevator,
     LEVEL_BRUSHES: LEVEL_BRUSHES,
     ENEMY_BRUSHES: ENEMY_BRUSHES,
     enemyBrushForCode: enemyBrushForCode,
@@ -850,6 +986,9 @@
     enemyTypeForCode: enemyTypeForCode,
     LEVEL_BG_TILES: LEVEL_BG_TILES,
     LEVEL_TILE_BASE: LEVEL_TILE_BASE,
+    ELEVATOR_TILE: ELEVATOR_TILE,
+    SPIKE_DOWN_TILE: SPIKE_DOWN_TILE,
+    SPIKE_TILE: SPIKE_TILE,
     WORLD_TILE_COUNT: WORLD_TILE_COUNT,
     ACTOR_TILE_COUNT: ACTOR_TILE_COUNT,
     defaultArt: defaultArt,

@@ -117,7 +117,7 @@
   <text x="72" y="140" fill="#b9ef63" font-family="'DejaVu Sans Mono', monospace" font-size="13" font-weight="700" letter-spacing="2">02 / LEVEL MAP</text>
   <text x="72" y="174" fill="#f3ecd9" font-family="'DejaVu Sans Mono', monospace" font-size="27" font-weight="700">Build a level</text>
   <rect x="624" y="132" width="112" height="32" rx="16" fill="#1c2119" stroke="#343c2d" stroke-width="1.5"/>
-  <text x="680" y="153" text-anchor="middle" fill="#b8b29f" font-family="'DejaVu Sans Mono', monospace" font-size="12" font-weight="700">20 × 14 tiles</text>
+  <text x="680" y="153" text-anchor="middle" fill="#b8b29f" font-family="'DejaVu Sans Mono', monospace" font-size="12" font-weight="700">40 × 14 tiles</text>
 
   <rect x="66" y="190" width="656" height="464" rx="10" fill="#0d110b" stroke="#45503a" stroke-width="2"/>
   <rect x="74" y="198" width="640" height="448" fill="#0b0f09"/>

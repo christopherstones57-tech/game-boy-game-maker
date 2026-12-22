@@ -589,7 +589,7 @@ h1 span { color: var(--acid); }
 }
 .level-scroll {
   width: 100%;
-  aspect-ratio: 320 / 224;
+  aspect-ratio: 640 / 224;
   max-width: 100%;
   overflow: auto;
   border-radius: 4px;
@@ -609,7 +609,7 @@ h1 span { color: var(--acid); }
   width: 100%;
   height: auto;
   max-width: none;
-  aspect-ratio: 320 / 224;
+  aspect-ratio: 640 / 224;
   border-radius: 0;
   background: #0d100b;
   cursor: crosshair;
@@ -651,6 +651,13 @@ h1 span { color: var(--acid); }
 .level-brush-btn:hover { border-color: #596546; color: var(--ink); }
 .level-brush-btn.active { border-color: var(--amber); background: rgba(255, 184, 77, 0.1); color: var(--amber); }
 .level-brush-btn.active .chip { border-color: var(--amber); color: var(--amber); }
+.elevator-block { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.elevator-block .option-group { margin-top: 12px; }
+.elevator-seg { flex-wrap: wrap; }
+.elevator-distance .segmented { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.elevator-distance .seg-btn { padding: 8px 0; }
+.tune-grid .step-btn { min-height: 38px; padding: 14px 2px 6px; }
+.bass-grid .bass-step-btn { min-height: 32px; padding: 13px 2px 5px; }
 .level-status {
   margin: 10px 0 0;
   padding: 9px 11px;

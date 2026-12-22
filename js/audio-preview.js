@@ -123,8 +123,9 @@
         // Stop the preview tone at the next melody note, as pulse 1 would.
         duration = 0.75;
         var steps = cfg && cfg.steps ? cfg.steps : model.DEFAULT_TUNE;
-        for (var ahead = 1; ahead < 16; ahead++) {
-          var nextNote = steps[(index + ahead) % 16];
+        var total = GBM.Model.TUNE_STEPS;
+        for (var ahead = 1; ahead < total; ahead++) {
+          var nextNote = steps[(index + ahead) % total];
           if (nextNote) {
             var untilNext = ahead * stepSec;
             if (untilNext < duration) duration = untilNext;
@@ -158,11 +159,12 @@
     if (this.nextStepTime < now - 0.2) this.nextStepTime = now + 0.03;
 
     var guard = 0;
+    var total = GBM.Model.TUNE_STEPS || 64;
     while (this.nextStepTime < now + 0.12 && guard++ < 32) {
-      var idx = ((this.stepIndex % 16) + 16) % 16;
+      var idx = ((this.stepIndex % total) + total) % total;
       var note = steps[idx] == null ? 0 : steps[idx];
       this._scheduleStep(note, idx, this.nextStepTime, stepSec, cfg);
-      this.stepIndex = (idx + 1) % 16;
+      this.stepIndex = (idx + 1) % total;
 
       if (this.mode === 'once') {
         this.stepsLeft--;
@@ -216,7 +218,7 @@
     this.mode = 'once';
     this.stepIndex = 0;
     this.bassIndex = 0;
-    this.stepsLeft = 16;
+    this.stepsLeft = GBM.Model.TUNE_STEPS || 64;
     this.nextStepTime = this.ctx.currentTime + 0.06;
     this._schedule();
     this._notify();

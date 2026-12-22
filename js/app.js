@@ -56,7 +56,10 @@
     { key: 'crumble', label: 'Crumble block', block: true },
     { key: 'beltR', label: 'Belt right', block: true },
     { key: 'beltL', label: 'Belt left', block: true },
-    { key: 'complete', label: 'Game complete', block: true }
+    { key: 'complete', label: 'Game complete', block: true },
+    { key: 'elevator', label: 'Elevator block', block: true },
+    { key: 'spikesDown', label: 'Spikes retracted', block: true },
+    { key: 'spikesUp', label: 'Spikes raised', block: true }
   ];
   var bgCanvas = null;
   var bgCtx = null;
@@ -146,6 +149,8 @@
       levelIndex: state.levelIndex,
       bassSlot: state.bassSlot,
       levelBrush: state.levelBrush,
+      elevatorDir: state.elevatorDir,
+      elevatorDist: state.elevatorDist,
       brush: state.brush,
       holdBrush: state.holdBrush
     };
@@ -193,6 +198,9 @@
     var levelIndex = Number(source.levelIndex);
     if (!isFinite(levelIndex)) levelIndex = 0;
     state.levelIndex = Math.max(0, Math.min(GBM.Model.LEVEL_COUNT - 1, Math.round(levelIndex)));
+
+    state.elevatorDir = GBM.Model.clampInt(source.elevatorDir, 0, GBM.Model.ELEVATOR_DIRS.length - 1, state.elevatorDir);
+    state.elevatorDist = GBM.Model.clampInt(source.elevatorDist, 1, GBM.Model.ELEVATOR_DIST_MAX, state.elevatorDist);
 
     var bassSlot = Number(source.bassSlot);
     if (!isFinite(bassSlot)) bassSlot = 0;
@@ -281,6 +289,7 @@
     syncSpeedButtons();
     syncJumpButtons();
     syncLengthButtons();
+    syncElevatorButtons();
     renderPalette();
     renderTuneGrid();
     renderBassEditor();
@@ -415,6 +424,8 @@
       levels: GBM.Model.defaultLevels(),
       levelIndex: 0,
       levelBrush: 1,
+      elevatorDir: 0,
+      elevatorDist: 1,
       art: GBM.Model.defaultArt(),
       artAsset: 'hero0'
     };
@@ -445,7 +456,13 @@
       animTick: 0,
       animFrame: 0,
       slideDir: 0,
-      crumbleTimer: 0
+      crumbleTimer: 0,
+      overTimer: 0,
+      cameraX: 0,
+      elevators: [],
+      elevTick: 0,
+      spikeTick: 0,
+      spikeUp: false
     };
 
     cacheDom();
@@ -516,6 +533,8 @@
     dom.levelStatus = $('levelStatus');
     dom.levelResetBtn = $('levelResetBtn');
     dom.levelClearBtn = $('levelClearBtn');
+    dom.elevatorDirControl = $('elevatorDirControl');
+    dom.elevatorDistControl = $('elevatorDistControl');
     dom.bassSlots = $('bassSlots');
     dom.bassPalette = $('bassPalette');
     dom.bassGrid = $('bassGrid');
@@ -683,13 +702,29 @@
       });
     });
 
+    Array.prototype.forEach.call(dom.elevatorDirControl.querySelectorAll('[data-elevdir]'), function (btn) {
+      btn.addEventListener('click', function () {
+        state.elevatorDir = GBM.Model.clampInt(btn.dataset.elevdir, 0, GBM.Model.ELEVATOR_DIRS.length - 1, 0);
+        syncElevatorButtons();
+        scheduleProjectSave();
+      });
+    });
+
+    Array.prototype.forEach.call(dom.elevatorDistControl.querySelectorAll('[data-elevdist]'), function (btn) {
+      btn.addEventListener('click', function () {
+        state.elevatorDist = GBM.Model.clampInt(btn.dataset.elevdist, 1, GBM.Model.ELEVATOR_DIST_MAX, 1);
+        syncElevatorButtons();
+        scheduleProjectSave();
+      });
+    });
+
     dom.tempoInput.addEventListener('input', function () {
       state.bpm = GBM.Model.clampInt(dom.tempoInput.value, 72, 180, 112);
       refreshModel();
     });
 
     dom.tunePlayBtn.addEventListener('click', function () {
-      auditionTune('Playing your 16-step tune');
+      auditionTune('Playing your 64-step tune');
     });
 
     dom.topSoundBtn.addEventListener('click', function () {
@@ -697,8 +732,10 @@
     });
 
     dom.tuneClearBtn.addEventListener('click', function () {
-      state.steps = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-      state.stepHolds = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      var zeroSteps = [];
+      for (var i = 0; i < GBM.Model.TUNE_STEPS; i++) zeroSteps.push(0);
+      state.steps = zeroSteps;
+      state.stepHolds = zeroSteps.slice();
       renderTuneGrid();
       refreshModel();
       toast('Tune cleared. Paint notes to build a new loop.');
@@ -713,7 +750,9 @@
     });
 
     dom.bassClearBtn.addEventListener('click', function () {
-      state.bassTriggers = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      var zeroTriggers = [];
+      for (var i = 0; i < GBM.Model.TUNE_STEPS; i++) zeroTriggers.push(0);
+      state.bassTriggers = zeroTriggers;
       renderBassGrid();
       refreshModel();
       toast('Bass triggers cleared. Switch steps back on to bring the bass in.');
@@ -878,6 +917,23 @@
     });
   }
 
+  function syncElevatorButtons() {
+    if (dom.elevatorDirControl) {
+      Array.prototype.forEach.call(dom.elevatorDirControl.querySelectorAll('[data-elevdir]'), function (btn) {
+        var active = Number(btn.dataset.elevdir) === state.elevatorDir;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    }
+    if (dom.elevatorDistControl) {
+      Array.prototype.forEach.call(dom.elevatorDistControl.querySelectorAll('[data-elevdist]'), function (btn) {
+        var active = Number(btn.dataset.elevdist) === state.elevatorDist;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    }
+  }
+
   function setPlayerSpeed(key) {
     if (!GBM.Model.SPEEDS[key]) return;
     state.playerSpeed = key;
@@ -926,7 +982,7 @@
   function buildTuneGrid() {
     dom.tuneGrid.textContent = '';
     stepButtons = [];
-    for (var i = 0; i < 16; i++) {
+    for (var i = 0; i < GBM.Model.TUNE_STEPS; i++) {
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'step-btn';
@@ -999,7 +1055,7 @@
 
     dom.bassGrid.textContent = '';
     bassStepButtons = [];
-    for (var s = 0; s < 16; s++) {
+    for (var s = 0; s < GBM.Model.TUNE_STEPS; s++) {
       var stepBtn = document.createElement('button');
       stepBtn.type = 'button';
       stepBtn.className = 'bass-step-btn';
@@ -1122,7 +1178,9 @@
   function applyLevelZoomSize() {
     if (!dom.levelScroll || !dom.levelCanvas) return;
     var fitW = levelFitWidth();
-    var fitH = Math.round(fitW * 224 / 320);
+    var canvasW = dom.levelCanvas.width || 640;
+    var canvasH = dom.levelCanvas.height || 224;
+    var fitH = Math.round(fitW * canvasH / canvasW);
     var zoom = levelZoom();
     var zoomed = levelZoomIndex > 0;
     if (!zoomed) levelPanMode = false;
@@ -1200,6 +1258,8 @@
     levelBrushButtons = [];
     var brushes = GBM.Model.LEVEL_BRUSHES;
     var chips = ['·', '■', '▬', '▲', '★', '!', '→', 'P', 'W', 'F', 'C', '◇', '✕', '»', '«', '✓', 'B', 'S', 'H'];
+    chips[GBM.Model.ELEVATOR_CODE_BASE] = '⇅';
+    chips[GBM.Model.SPIKE_CODE] = 'X';
     for (var b = 0; b < brushes.length; b++) {
       var brush = brushes[b];
       var btn = document.createElement('button');
@@ -1303,16 +1363,20 @@
 
   function paintLevelFromEvent(event) {
     if (!dom.levelCanvas) return;
-    var rect = dom.levelCanvas.getBoundingClientRect();
+    var canvas = dom.levelCanvas;
+    var rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    var x = (event.clientX - rect.left) * (320 / rect.width);
-    var y = (event.clientY - rect.top) * (224 / rect.height);
+    var x = (event.clientX - rect.left) * ((canvas.width || 640) / rect.width);
+    var y = (event.clientY - rect.top) * ((canvas.height || 224) / rect.height);
     var col = Math.floor(x / 16);
     var row = Math.floor(y / 16);
     if (col < 0 || col >= GBM.Model.LEVEL_WIDTH || row < 0 || row >= GBM.Model.LEVEL_HEIGHT) return;
     var level = state.levels[state.levelIndex];
     if (!level) return;
     var code = state.levelBrush;
+    if (GBM.Model.isElevatorCode(code)) {
+      code = GBM.Model.elevatorCode(state.elevatorDir, state.elevatorDist);
+    }
     if (level[row][col] === code) return;
     if (code === 7) {
       for (var yy = 0; yy < GBM.Model.LEVEL_HEIGHT; yy++) {
@@ -1348,8 +1412,10 @@
     var ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
     var theme = model.theme;
+    var canvasW = canvas.width || 640;
+    var canvasH = canvas.height || 224;
     ctx.fillStyle = theme.bg;
-    ctx.fillRect(0, 0, 320, 224);
+    ctx.fillRect(0, 0, canvasW, canvasH);
 
     var level = state.levels[state.levelIndex];
     if (!level) return;
@@ -1375,6 +1441,8 @@
         else if (code === 5) drawLevelTile(ctx, 64, x, y);
         else if (code === 6) drawLevelTile(ctx, 65, x, y);
         else if (code >= 11 && code <= 15) drawLevelTile(ctx, code + 55, x, y);
+        else if (GBM.Model.isElevatorCode(code)) drawLevelTile(ctx, GBM.Model.ELEVATOR_TILE, x, y);
+        else if (code === GBM.Model.SPIKE_CODE) drawLevelTile(ctx, GBM.Model.SPIKE_TILE, x, y);
         else if (code === 7) drawStartCell(ctx, x * 16, y * 16);
         else if (enemyBrush) {
           drawEnemyCell(ctx, x * 16, y * 16, enemyBrush.letter, model.art[enemyBrush.frames[0]]);
@@ -1387,13 +1455,13 @@
     for (var gx = 1; gx < GBM.Model.LEVEL_WIDTH; gx++) {
       ctx.beginPath();
       ctx.moveTo(gx * 16 + 0.5, 0);
-      ctx.lineTo(gx * 16 + 0.5, 224);
+      ctx.lineTo(gx * 16 + 0.5, canvasH);
       ctx.stroke();
     }
     for (var gy = 1; gy < GBM.Model.LEVEL_HEIGHT; gy++) {
       ctx.beginPath();
       ctx.moveTo(0, gy * 16 + 0.5);
-      ctx.lineTo(320, gy * 16 + 0.5);
+      ctx.lineTo(canvasW, gy * 16 + 0.5);
       ctx.stroke();
     }
 
@@ -1655,7 +1723,7 @@
     lines.push('Screen style: ' + model.theme.label);
     lines.push('Pace: ' + model.difficulty.label);
     lines.push('Player: speed ' + model.speed.label + ' (' + model.moveDelay + ' frames a step) · jump height ' + model.jumpHeight + (model.jumpHeight === 1 ? ' tile' : ' tiles'));
-    lines.push('Tune: 16 steps at ' + state.bpm + ' BPM');
+    lines.push('Tune: ' + GBM.Model.TUNE_STEPS + ' steps at ' + state.bpm + ' BPM');
     lines.push('Bass: ' + model.bassNotes.map(function (index) {
       return GBM.Model.BASS_NOTE_NAMES[index] || '?';
     }).join(' > ') + ' | ' + state.bassTriggers.filter(function (v) { return v; }).length + ' trigger steps');
@@ -1679,16 +1747,18 @@
     lines.push('');
     lines.push('BROWSER CHECK');
     lines.push('1. In the live preview, press START / A. Sound unlocks on that tap.');
-    lines.push('2. The 16-step tune loops, with the bass line on your lit trigger steps.');
+    lines.push('2. The ' + GBM.Model.TUNE_STEPS + '-step tune loops, with the bass line on your lit trigger steps.');
     lines.push('3. Move with left/right; press A or START to jump. Collect notes for score and a bright noise blip.');
     lines.push('4. Avoid hazards and enemies: each hit costs one of 3 lives and returns you to Start with a lower blip.');
     lines.push('5. Reach the Exit to load the next level, or touch a Game complete block to end the game with GAME COMPLETE. Clear all ' + GBM.Model.LEVEL_COUNT + ' levels to win; press A or START to replay.');
+    lines.push('6. Lose your last life to see the GAME OVER screen with your score and best: it stays up for 5 seconds, then returns to the title.');
     lines.push('');
     lines.push('ROM CHECK');
     lines.push('1. Export the .gb and load it in a Game Boy emulator or flash cart.');
     lines.push('2. The title screen plays the tune. Press START / A to begin.');
     lines.push('3. Left/right moves, A jumps. Collect notes, avoid hazards and enemies, and reach the Exit.');
     lines.push('4. Noise SFX on note pickups and hits. Melody and bass continue until game over.');
+    lines.push('5. Lose your last life to see the GAME OVER screen for 5 seconds, then the title returns and the tune starts again.');
     lines.push('');
     lines.push('BUILD CHECKS');
     if (result) {
@@ -1806,17 +1876,20 @@
   var BELT_RIGHT_CODE = 13;
   var BELT_LEFT_CODE = 14;
   var COMPLETE_CODE = 15;
+  var GAME_OVER_FRAMES = 300; // the GAME OVER screen stays up for 5 seconds
 
   function isSolidTile(code) {
     return code === 1 || code === 3 || // solid or bouncy block
       code === ICE_CODE || code === CRUMBLE_CODE ||
-      code === BELT_RIGHT_CODE || code === BELT_LEFT_CODE;
+      code === BELT_RIGHT_CODE || code === BELT_LEFT_CODE ||
+      GBM.Model.isElevatorCode(code);
   }
 
   function isSupportTile(code) {
     return code === 1 || code === 2 || code === 3 || // solid, platform or bouncy
       code === ICE_CODE || code === CRUMBLE_CODE ||
-      code === BELT_RIGHT_CODE || code === BELT_LEFT_CODE;
+      code === BELT_RIGHT_CODE || code === BELT_LEFT_CODE ||
+      GBM.Model.isElevatorCode(code);
   }
 
   function mapCodeAt(x, y) {
@@ -1850,11 +1923,35 @@
         }
       }
     }
+    // Elevator tiles move at runtime; remember each one and mark its cell.
+    game.elevators = [];
+    for (var ey = 0; ey < GBM.Model.LEVEL_HEIGHT; ey++) {
+      for (var ex = 0; ex < GBM.Model.LEVEL_WIDTH; ex++) {
+        var ecode = game.map[ey][ex] | 0;
+        if (GBM.Model.isElevatorCode(ecode)) {
+          var liftInfo = GBM.Model.decodeElevator(ecode);
+          game.elevators.push({
+            dir: liftInfo.dir,
+            dist: liftInfo.dist,
+            x: ex,
+            y: ey,
+            offset: 0,
+            sign: 0
+          });
+          game.map[ey][ex] = GBM.Model.ELEVATOR_SHADOW_CODE;
+        }
+      }
+    }
+    game.elevTick = 0;
+    game.spikeTick = 0;
+    game.spikeUp = false;
     var start = model.levelStartPoints[index] || { x: 1, y: 12 };
     game.startX = start.x;
     game.startY = start.y;
     game.heroX = start.x;
     game.heroY = start.y;
+    var maxCam = Math.max(0, GBM.Model.LEVEL_WIDTH - GBM.Model.VIEW_WIDTH);
+    game.cameraX = Math.max(0, Math.min(maxCam, game.heroX - 10));
     game.jumpLeft = 0;
     game.vertDelay = 3;
     game.moveDelay = 0;
@@ -1892,6 +1989,12 @@
     game.crumbleTimer = 0;
     game.animTick = 0;
     game.animFrame = 0;
+    game.overTimer = 0;
+    game.cameraX = 0;
+    game.elevators = [];
+    game.elevTick = 0;
+    game.spikeTick = 0;
+    game.spikeUp = false;
     bgDirty = true;
     updateOverlay();
     updatePreviewCaption();
@@ -1900,13 +2003,31 @@
     if (showMessage) toast('Live preview reset. Press START / A to play from level 1.');
   }
 
+  // The GAME OVER screen is held for 5 seconds, then the title returns.
+  function returnToTitle() {
+    game.mode = 'title';
+    game.win = false;
+    game.overTimer = 0;
+    game.levelIndex = 0;
+    game.map = null;
+    game.enemies = [];
+    bgDirty = true;
+    updateOverlay();
+    updatePreviewCaption();
+    if (audioEnabled && audio) audio.startLoop(true);
+    syncAudioUi();
+  }
+
   function startGame() {
     if (game.mode === 'playing') return;
+    // Keep the GAME OVER screen up for its full 5 seconds before replaying.
+    if (game.mode === 'over' && !game.win) return;
 
     unlockAudio(true);
 
     game.mode = 'playing';
     game.win = false;
+    game.overTimer = 0;
     game.score = 0;
     game.lives = 3;
     game.moveDelay = 0;
@@ -1933,6 +2054,7 @@
     }
     game.mode = 'over';
     game.win = !!win;
+    game.overTimer = win ? 0 : GAME_OVER_FRAMES;
     audio.stopMusic();
     bgDirty = true;
     updateOverlay();
@@ -1971,6 +2093,13 @@
     if (code === 5) { // hazard
       hurtHero();
       return true;
+    }
+    if (code === GBM.Model.SPIKE_CODE) { // animated spikes
+      if (game.spikeUp) {
+        hurtHero();
+        return true;
+      }
+      return false;
     }
     if (code === COMPLETE_CODE) { // game complete block
       if (audioEnabled) audio.sfxCatch();
@@ -2082,8 +2211,88 @@
     return false;
   }
 
+  // Move each elevator one tile when its 40-frame step comes up, carrying the
+  // hero standing on top. Blocked elevators reverse when they have room.
+  function updateElevators() {
+    for (var i = 0; i < game.elevators.length; i++) {
+      var lift = game.elevators[i];
+      var dir = GBM.Model.ELEVATOR_DIRS[lift.dir];
+      if (!dir) continue;
+      var stepOut = lift.sign === 0;
+      var mx = dir.dx * (stepOut ? 1 : -1);
+      var my = dir.dy * (stepOut ? 1 : -1);
+      var nx = lift.x + mx;
+      var ny = lift.y + my;
+      var blocked = false;
+      if (nx < 0 || nx >= GBM.Model.LEVEL_WIDTH || ny < 0 || ny >= GBM.Model.LEVEL_HEIGHT) blocked = true;
+      var standing = game.heroX === lift.x && game.heroY + 1 === lift.y;
+      var hx = 0;
+      var hy = 0;
+      if (!blocked && standing) {
+        hx = game.heroX + mx;
+        hy = game.heroY + my;
+        if (hx < 0 || hx >= GBM.Model.LEVEL_WIDTH || hy < 0 || hy >= GBM.Model.LEVEL_HEIGHT) {
+          blocked = true;
+        } else if (!(hx === lift.x && hy === lift.y)) {
+          // Moving down lets the hero step into the cell the elevator leaves.
+          if (isSolidTile(mapCodeAt(hx, hy))) blocked = true;
+        }
+      }
+      if (!blocked && mapCodeAt(nx, ny) !== 0) blocked = true;
+      if (blocked) {
+        if (stepOut && lift.offset > 0) lift.sign = 1;
+        else if (!stepOut && lift.offset < lift.dist) lift.sign = 0;
+        continue;
+      }
+      game.map[lift.y][lift.x] = 0;
+      game.map[ny][nx] = GBM.Model.ELEVATOR_SHADOW_CODE;
+      lift.x = nx;
+      lift.y = ny;
+      if (stepOut) {
+        lift.offset++;
+        if (lift.offset >= lift.dist) lift.sign = 1;
+      } else {
+        lift.offset--;
+        if (lift.offset <= 0) lift.sign = 0;
+      }
+      bgDirty = true;
+      if (standing) {
+        game.heroX = hx;
+        game.heroY = hy;
+        if (touchHeroTile()) return;
+      }
+    }
+  }
+
   function stepGame() {
+    if (game.mode === 'over' && !game.win) {
+      if (game.overTimer > 0) {
+        game.overTimer--;
+        if (game.overTimer === 0) returnToTitle();
+      }
+      return;
+    }
     if (game.mode !== 'playing') return;
+
+    // Spikes pop up for half of every 2-second cycle, then drop back down.
+    game.spikeTick = (game.spikeTick + 1) % GBM.Model.SPIKE_PERIOD;
+    var spikeUp = game.spikeTick >= GBM.Model.SPIKE_UP_AT;
+    if (spikeUp !== game.spikeUp) {
+      game.spikeUp = spikeUp;
+      bgDirty = true;
+      if (spikeUp && mapCodeAt(game.heroX, game.heroY) === GBM.Model.SPIKE_CODE) {
+        hurtHero();
+        return;
+      }
+    }
+
+    // Elevators step one tile every 40 frames.
+    game.elevTick++;
+    if (game.elevTick >= GBM.Model.ELEVATOR_STEP_FRAMES) {
+      game.elevTick = 0;
+      updateElevators();
+      if (game.mode !== 'playing') return;
+    }
 
     game.animTick = (game.animTick + 1) % 16;
     if (game.animTick === 0) game.animFrame = game.animFrame ? 0 : 1;
@@ -2243,21 +2452,21 @@
     return row;
   }
 
-  function drawOverRow1() {
-    var row = model.row1Over.slice();
+  function drawOverScoreRow() {
+    var row = model.row2Over.slice();
     var score = threeDigits(game.score);
-    row[17] = tileIndexForDigit(score.charAt(0));
-    row[18] = tileIndexForDigit(score.charAt(1));
-    row[19] = tileIndexForDigit(score.charAt(2));
+    row[11] = tileIndexForDigit(score.charAt(0));
+    row[12] = tileIndexForDigit(score.charAt(1));
+    row[13] = tileIndexForDigit(score.charAt(2));
     return row;
   }
 
-  function drawOverRow2() {
-    var row = model.row2Over.slice();
+  function drawOverBestRow() {
+    var row = model.row3Over.slice();
     var best = threeDigits(game.best);
-    row[6] = tileIndexForDigit(best.charAt(0));
-    row[7] = tileIndexForDigit(best.charAt(1));
-    row[8] = tileIndexForDigit(best.charAt(2));
+    row[11] = tileIndexForDigit(best.charAt(0));
+    row[12] = tileIndexForDigit(best.charAt(1));
+    row[13] = tileIndexForDigit(best.charAt(2));
     return row;
   }
 
@@ -2287,19 +2496,38 @@
     return row;
   }
 
+  // Camera: keep the hero at the centre of the 20-tile view once they pass
+  // it; the view scrolls right as they walk right and left as they walk left,
+  // clamping at both ends of the 40-tile-wide level.
+  function syncCamera() {
+    if (!game) return;
+    var maxCam = Math.max(0, GBM.Model.LEVEL_WIDTH - GBM.Model.VIEW_WIDTH);
+    var target = Math.max(0, Math.min(maxCam, game.heroX - Math.floor(GBM.Model.VIEW_WIDTH / 2)));
+    if (target !== game.cameraX) {
+      game.cameraX = target;
+      if (game.mode !== 'title') bgDirty = true;
+    }
+  }
+
   function drawLevelMap() {
     if (!bgCtx || !model || !game.map) return;
     var map = game.map;
     var baseY = model.layout.playfieldY;
-    var width = GBM.Model.LEVEL_WIDTH;
+    var viewW = Math.min(GBM.Model.VIEW_WIDTH, GBM.Model.LEVEL_WIDTH);
     var height = GBM.Model.LEVEL_HEIGHT;
+    var cam = game.cameraX | 0;
     for (var y = 0; y < height; y++) {
-      for (var x = 0; x < width; x++) {
-        var code = map[y][x] | 0;
+      for (var col = 0; col < viewW; col++) {
+        var wx = cam + col;
+        if (wx < 0 || wx >= GBM.Model.LEVEL_WIDTH) continue;
+        var code = map[y][wx] | 0;
         var tileIndex = GBM.Model.LEVEL_BG_TILES[code];
+        if (code === GBM.Model.SPIKE_CODE) {
+          tileIndex = game.spikeUp ? GBM.Model.SPIKE_TILE : GBM.Model.SPIKE_DOWN_TILE;
+        }
         if (!tileIndex) continue;
         var tile = getBgTileCanvas(tileIndex);
-        bgCtx.drawImage(tile, 0, 0, 8, 8, x * 8, baseY + y * 8, 8, 8);
+        bgCtx.drawImage(tile, 0, 0, 8, 8, col * 8, baseY + y * 8, 8, 8);
       }
     }
   }
@@ -2318,17 +2546,27 @@
       row1 = drawLevelRow1();
       row2 = drawStatusPlayRow();
     } else if (game.mode === 'over') {
-      row1 = game.win ? drawWinRow1() : drawOverRow1();
-      row2 = game.win ? drawWinRow2() : drawOverRow2();
+      if (game.win) {
+        row1 = drawWinRow1();
+        row2 = drawWinRow2();
+      }
     } else {
       row1 = drawTitleRow1();
       row2 = model.statusTitle;
     }
 
     drawTileRow(row0, 0);
-    drawTileRow(row1, 1);
-    drawTileRow(row2, 2);
-    if (game.mode !== 'title') drawLevelMap();
+    if (row1) drawTileRow(row1, 1);
+    if (row2) drawTileRow(row2, 2);
+    if (game.mode === 'over' && !game.win) {
+      // Dedicated GAME OVER screen: no playfield or HUD, just the results.
+      drawTileRow(model.row1Over, 2);
+      drawTileRow(drawOverScoreRow(), 4);
+      drawTileRow(drawOverBestRow(), 5);
+      drawTileRow(model.row4Over, 15);
+    } else if (game.mode !== 'title') {
+      drawLevelMap();
+    }
     drawTileRow(model.controlsRow, 17);
 
     bgDirty = false;
@@ -2374,16 +2612,22 @@
   function drawFrame() {
     if (!dom.previewCanvas) return;
     var ctx = dom.previewCanvas.getContext('2d');
+    syncCamera();
     if (bgDirty) drawBackground();
     ctx.drawImage(bgCanvas, 0, 0);
 
+    var cam = game.cameraX | 0;
     if (game.mode === 'playing') {
       for (var i = 0; i < game.enemies.length; i++) {
         var enemy = game.enemies[i];
-        drawSprite(enemyArtGrid(enemy.type, game.animFrame), enemy.x * 8, model.layout.playfieldY + enemy.y * 8);
+        var ex = (enemy.x - cam) * 8;
+        if (ex <= -8 || ex >= 160) continue;
+        drawSprite(enemyArtGrid(enemy.type, game.animFrame), ex, model.layout.playfieldY + enemy.y * 8);
       }
       var heroGrid = game.animFrame ? model.art.hero1 : model.art.hero0;
-      drawSprite(heroGrid, game.heroX * 8, model.layout.playfieldY + game.heroY * 8);
+      drawSprite(heroGrid, (game.heroX - cam) * 8, model.layout.playfieldY + game.heroY * 8);
+    } else if (game.mode === 'over' && !game.win) {
+      drawSprite(model.art.hero0, 76, 68); // static hero in the centre of the GAME OVER screen
     }
   }
 
@@ -2398,8 +2642,12 @@
     if (game.mode === 'playing') {
       dom.canvasOverlay.classList.add('hidden');
     } else if (game.mode === 'over') {
-      dom.canvasOverlay.classList.remove('hidden');
-      dom.canvasOverlay.firstElementChild.textContent = 'PRESS A TO REPLAY';
+      if (game.win) {
+        dom.canvasOverlay.classList.remove('hidden');
+        dom.canvasOverlay.firstElementChild.textContent = 'PRESS A TO REPLAY';
+      } else {
+        dom.canvasOverlay.classList.add('hidden'); // the GAME OVER screen carries its own PLEASE WAIT row
+      }
     } else {
       dom.canvasOverlay.classList.remove('hidden');
       dom.canvasOverlay.firstElementChild.textContent = 'TAP START TO PLAY';
@@ -2413,7 +2661,7 @@
     } else if (game.mode === 'over') {
       dom.previewCaption.textContent = game.win
         ? 'Game complete! Press A or START to play again. Music is off until you restart.'
-        : 'Out of lives. Press A or START to replay. Music is off until you restart.';
+        : 'Game over! The GAME OVER screen stays up for 5 seconds, then the title returns with the tune.';
     } else {
       dom.previewCaption.textContent = 'Press START / A to begin. Sound unlocks after that tap. Left/right moves, A jumps, and the goal is the exit.';
     }

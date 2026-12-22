@@ -8,34 +8,45 @@
     player_tile: 0x6400,
     note_tile: 0x6410,
     hold_table: 0x6420,
-    freq_table: 0x6430,
-    bass_table: 0x6450,
-    melody_table: 0x6460,
-    status_title: 0x6470,
-    status_play: 0x6484,
-    row1_title: 0x6498,
-    row1_over: 0x64AC,
-    row2_over: 0x64C0,
-    controls_row: 0x64D4,
-    bass_trigger_table: 0x64E8,
-    bg_map: 0x6500,
-    dma_routine: 0x6900,
-    row1_level: 0x6920,
-    row1_win: 0x6934,
-    row2_win: 0x6948,
-    world_tiles: 0x6960,
-    actor_tiles: 0x6A20,
-    level_maps: 0x6B00,
-    level_starts: 0x7E20,
-    level_enemies: 0x7E50
+    freq_table: 0x6460,
+    bass_table: 0x6480,
+    melody_table: 0x6488,
+    bass_trigger_table: 0x64C8,
+    status_title: 0x6508,
+    status_play: 0x651C,
+    row1_title: 0x6530,
+    row1_over: 0x6544,
+    row2_over: 0x6558,
+    row3_over: 0x656C,
+    row4_over: 0x6580,
+    controls_row: 0x6594,
+    bg_map: 0x65A8,
+    dma_routine: 0x69A8,
+    row1_level: 0x69B0,
+    row1_win: 0x69C4,
+    row2_win: 0x69D8,
+    world_tiles: 0x69EC,
+    actor_tiles: 0x6ACC,
+    level_maps: 0x3600,
+    level_starts: 0x5B30,
+    level_enemies: 0x5B52
   };
 
-  var LEVEL_MAP_STRIDE = 0x120;
-  var MAP_SHADOW = 0xC200;
-  var ENEMY_DATA = 0xC330;
+  var CODE_LIMIT = 0x3600; // program must end before the level maps start
+  var LEVEL_MAP_STRIDE = 560; // 40 x 14 level map bytes, packed per level
+  var MAP_SHADOW = 0xC200; // 560 bytes of level map shadow
+  var ENEMY_DATA = 0xC440; // 8 enemy records of 5 bytes
   var ENEMY_SLOTS = 8;
   var ENEMY_RECORD = 5; // type, x, y, dir, timer
   var CRUMBLE_FRAMES = 45; // frames a crumble block holds underfoot before breaking
+  var ELEV_DATA = 0xC480; // 8 elevator slots in parallel arrays (dir, dist, x, y, offset, sign)
+  var ELEV_SLOTS = 8;
+  // VRAM addresses for the new world tiles (14 world tiles at 0x83C0, actors at 0x84A0).
+  var WORLD_TILE_VRAM = 0x83C0;
+  var ACTOR_TILE_VRAM = 0x8000 + (GBM.Model.LEVEL_TILE_BASE + GBM.Model.WORLD_TILE_COUNT) * 16;
+  var SPIKE_VRAM_ADDR = 0x8000 + GBM.Model.SPIKE_TILE * 16;
+  var SPIKE_DOWN_OFFSET = (GBM.Model.SPIKE_DOWN_TILE - GBM.Model.LEVEL_TILE_BASE) * 16;
+  var SPIKE_UP_OFFSET = (GBM.Model.SPIKE_TILE - GBM.Model.LEVEL_TILE_BASE) * 16;
   // Battery-backed cartridge save: magic, BCD hundreds/tens/ones, XOR checksum.
   var SRAM_BEST = 0xA000;
   var SRAM_MAGIC = 0xA5;
@@ -79,7 +90,29 @@
     SLIDE_DIR: 0xC021,       // 0 none, 1 right, 2 left
     BEST: 0xC022,            // BCD: hundreds, tens, ones (3 bytes)
     MELODY_HOLD: 0xC025,     // 1 while the current pulse 1 note is held
-    CRUMBLE_TIMER: 0xC026    // frames left before a crumble block breaks
+    CRUMBLE_TIMER: 0xC026,   // frames left before a crumble block breaks
+    OVER_LO: 0xC027,         // GAME OVER hold timer, low byte (frames)
+    OVER_HI: 0xC028,         // GAME OVER hold timer, high byte
+    ELEV_TICK: 0xC029,       // frames between elevator steps
+    SPIKE_TICK: 0xC02A,      // frame in the 120-frame spike cycle
+    EV_SLOT: 0xC02B,         // elevator update scratch: slot index
+    EV_DIR: 0xC02C,
+    EV_DIST: 0xC02D,
+    EV_X: 0xC02E,
+    EV_Y: 0xC02F,
+    EV_OFF: 0xC030,
+    EV_SIGN: 0xC031,
+    EV_NX: 0xC032,
+    EV_NY: 0xC033,
+    EV_MX: 0xC034,           // 0 none, 1 right/down step, 2 left/up step
+    EV_MY: 0xC035,
+    EV_STEP: 0xC036,         // 1 moving out, 0 returning
+    EV_STAND: 0xC037,        // 1 while the hero stands on the elevator
+    EV_HX: 0xC038,           // hero carry target
+    EV_HY: 0xC039,
+    CAM_X: 0xC03A,           // camera left column (0..20), SCX = CAM_X * 8
+    COL_X: 0xC03B,           // scratch: world column being streamed
+    SPRITE_X: 0xC03C         // scratch: sprite screen X while rendering
   };
 
   function buildRom(options) {
@@ -97,8 +130,8 @@
     var built = code.finish();
     var codeLength = built.bytes.length;
     if (codeLength === 0) throw new Error('The ROM builder produced no code');
-    if (0x150 + codeLength > DATA.font_tiles) {
-      throw new Error('Program is too large for the cartridge data area (' + codeLength + ' bytes)');
+    if (0x150 + codeLength > CODE_LIMIT) {
+      throw new Error('Program is too large for the cartridge code area (' + codeLength + ' bytes)');
     }
 
     // Sound engine presence checks: these are real opcodes we must emit.
@@ -127,11 +160,13 @@
     finishChecksums(rom);
 
     if (!built.labels.VBlankISR) throw new Error('Missing VBlankISR label');
-    if (model.melodyTable.length !== 16) throw new Error('The tune table must be 16 steps');
-    if (model.holdTable.length !== 16) throw new Error('The hold table must be 16 steps');
+    if (!built.labels.STATISR) throw new Error('Missing STATISR label');
+    var tuneSteps = GBM.Model.TUNE_STEPS;
+    if (model.melodyTable.length !== tuneSteps) throw new Error('The tune table must be ' + tuneSteps + ' steps');
+    if (model.holdTable.length !== tuneSteps) throw new Error('The hold table must be ' + tuneSteps + ' steps');
     if (model.freqTable.length !== 32) throw new Error('The frequency table must hold 16 notes');
     if (model.bassTable.length !== 8) throw new Error('The bass note table must hold 4 notes');
-    if (model.bassTriggerTable.length !== 16) throw new Error('The bass trigger table must hold 16 steps');
+    if (model.bassTriggerTable.length !== tuneSteps) throw new Error('The bass trigger table must hold ' + tuneSteps + ' steps');
     if (!model.levels || model.levels.length !== GBM.Model.LEVEL_COUNT) {
       throw new Error('The ROM needs ' + GBM.Model.LEVEL_COUNT + ' level maps');
     }
@@ -139,7 +174,9 @@
     if (model.levelEnemies.length !== GBM.Model.LEVEL_COUNT * 8 * 3) {
       throw new Error('The enemy tables must hold ' + GBM.Model.LEVEL_COUNT + ' levels of 8 slots');
     }
-    if (model.worldTiles.length !== GBM.Model.WORLD_TILE_COUNT * 16) throw new Error('The world tile set must hold eleven tiles');
+    if (model.worldTiles.length !== GBM.Model.WORLD_TILE_COUNT * 16) {
+      throw new Error('The world tile set must hold ' + GBM.Model.WORLD_TILE_COUNT + ' tiles');
+    }
     if (model.actorTiles.length !== GBM.Model.ACTOR_TILE_COUNT * 16) {
       throw new Error('The actor tile set must hold ' + GBM.Model.ACTOR_TILE_COUNT + ' frames');
     }
@@ -162,9 +199,9 @@
     checks.sprites = true;
 
     var bassArmed = 0;
-    for (var bi = 0; bi < 16; bi++) if (model.bassTriggers[bi]) bassArmed++;
+    for (var bi = 0; bi < tuneSteps; bi++) if (model.bassTriggers[bi]) bassArmed++;
     var heldSteps = 0;
-    for (var hi = 0; hi < 16; hi++) if (model.stepHolds[hi]) heldSteps++;
+    for (var hi = 0; hi < tuneSteps; hi++) if (model.stepHolds[hi]) heldSteps++;
     var bassNames = model.bassNotes.map(function (index) {
       return GBM.Model.BASS_NOTE_NAMES[index] || '?';
     }).join(' > ');
@@ -191,13 +228,13 @@
     log.push('Theme: ' + model.theme.label + ' | BGP 0x' + hex2(model.theme.bgp) + ' | OBP 0x' + hex2(model.theme.obp));
     log.push('Entry point: 0x0100 -> 0x0150');
     log.push('Program: ' + codeLength + ' bytes at 0x0150-0x' + hex4(0x150 + codeLength - 1));
-    log.push('Data: 0x6000-0x7FE7 (font, sprites, levels, tune, bass, rows, BG map)');
+    log.push('Data: 0x3600-0x5CE9 (levels, starts, enemies) + 0x6000-0x7FBD (font, sprites, tune, rows, BG map)');
     log.push('Levels: ' + levelSummary);
-    log.push('Tune: 16 steps | ' + model.bpm + ' BPM | ' + stepFrames + ' frames/step | ' + heldSteps + ' held');
+    log.push('Tune: ' + tuneSteps + ' steps | ' + model.bpm + ' BPM | ' + stepFrames + ' frames/step | ' + heldSteps + ' held');
     log.push('Bass: ' + bassNames + ' | ' + bassArmed + ' trigger steps');
     log.push('Pace: ' + model.difficulty.label + ' | speed ' + model.speed.label + ' (' + model.moveDelay + ' frames/step) | jump height ' + model.jumpHeight + ' tiles');
     log.push('Sound: NR52 power, NR50/NR51 mix, pulse 1 melody, pulse 2 bass, noise ch4 SFX');
-    log.push('Sprites: world tiles 60-70, hero frames 71-72, enemy frames 73-80, OAM shadow at 0xC100');
+    log.push('Sprites: world tiles 60-73, hero frames 74-75, enemy frames 76-83, OAM shadow at 0xC100');
     log.push('Save: best score in battery-backed SRAM at 0xA000-0xA004 (magic, BCD digits, checksum)');
     log.push('Header checksum: 0x' + hex2(rom[0x14D]));
     log.push('Global checksum: 0x' + hex4(rom[0x14E] * 256 + rom[0x14F]));
@@ -218,6 +255,10 @@
     var R = GBM.CodeBuilder.REG;
     var stepFrames = Math.max(5, Math.min(12, Math.round(896 / model.bpm)));
     var moveDelay = model.moveDelay;
+    // Actor tiles start right after the world tiles (solid..spikes up).
+    var actorBase = GBM.Model.LEVEL_TILE_BASE + GBM.Model.WORLD_TILE_COUNT; // 74
+    var enemySharedBase = actorBase + 2; // shared walker/flyer/chaser frame A
+    var enemyTypeOffset = actorBase - 4; // bouncer/sprinter/hunter: type*2 + this
 
     function ldA(value) { code.ld_r_n(R.A, value); }
     function sta(addr) { code.ld_nn_a(addr); }
@@ -269,8 +310,8 @@
     // Copy the font, background map, sprite patterns and HRAM DMA routine.
     copyBlock('font_tiles', 0x8010, 59 * 16);
     copyBlock('bg_map', 0x9800, 1024);
-    copyBlock('world_tiles', 0x83C0, GBM.Model.WORLD_TILE_COUNT * 16);
-    copyBlock('actor_tiles', 0x8470, GBM.Model.ACTOR_TILE_COUNT * 16);
+    copyBlock('world_tiles', WORLD_TILE_VRAM, GBM.Model.WORLD_TILE_COUNT * 16);
+    copyBlock('actor_tiles', ACTOR_TILE_VRAM, GBM.Model.ACTOR_TILE_COUNT * 16);
     copyBlock('dma_routine', 0xFF80, 8);
 
     // Clear shadow OAM and OAM itself while the LCD is off.
@@ -300,7 +341,8 @@
       V.NOTE_Y, V.NOTE_Y + 1, V.NOTE_Y + 2,
       V.BASS_INDEX, V.LEVEL_INDEX, V.MOVE_DELAY, V.PLAYER_Y,
       V.START_X, V.START_Y, V.JUMP_LEFT, V.VERT_DELAY,
-      V.PREV_JUMP, V.ANIM_TICK, V.ANIM_FRAME, V.SLIDE_DIR, V.MELODY_HOLD, V.CRUMBLE_TIMER
+      V.PREV_JUMP, V.ANIM_TICK, V.ANIM_FRAME, V.SLIDE_DIR, V.MELODY_HOLD, V.CRUMBLE_TIMER,
+      V.OVER_LO, V.OVER_HI
     ].forEach(function (addr) { sta(addr); });
 
     ldA(3);
@@ -349,6 +391,8 @@
     code.push_hl();
     ldA(0xC1); // OAM shadow is at 0xC100
     code.call_nn(0xFF80); // wait for OAM DMA, then return
+    code.xor_r(R.A);
+    code.ldh_n_a(0x4A); // WY = 0: show the HUD strip at the top of the next frame
     code.call('SoundUpdate');
     ldA(1);
     sta(V.VBLANK_FLAG);
@@ -387,6 +431,8 @@
     code.jp('UpdateTitle', 'z');
     code.cp_n(1);
     code.jp('UpdatePlaying', 'z');
+    code.cp_n(2);
+    code.jp('UpdateWin', 'z');
     code.call('GameOverState');
     code.jp('UpdateRender');
     code.label('UpdateTitle');
@@ -395,8 +441,14 @@
     code.label('UpdatePlaying');
     code.call('PlayingState');
     code.label('UpdateRender');
+    lda(V.GAME_STATE);
+    code.cp_n(1);
+    code.call('UpdateCamera', 'z'); // scroll the wide level while playing
     code.call('RenderSprites');
     code.ret();
+    code.label('UpdateWin');
+    code.call('WinState');
+    code.jp('UpdateRender');
 
     code.label('TitleState');
     lda(V.INPUT);
@@ -405,11 +457,33 @@
     code.call('StartGame');
     code.ret();
 
-    code.label('GameOverState');
+    // GAME COMPLETE screen: press A or Start to play again.
+    code.label('WinState');
     lda(V.INPUT);
     code.and_n(0x90); // A or Start
     code.ret('z');
     code.call('StartGame');
+    code.ret();
+
+    // GAME OVER screen: stays up for 5 seconds (300 frames), then the title returns.
+    code.label('GameOverState');
+    lda(V.OVER_LO);
+    code.and_r(R.A);
+    code.jp('GameOverBorrow', 'z');
+    code.dec_a();
+    sta(V.OVER_LO);
+    code.ret();
+    code.label('GameOverBorrow');
+    lda(V.OVER_HI);
+    code.and_r(R.A);
+    code.jp('GameOverDone', 'z');
+    code.dec_a();
+    sta(V.OVER_HI);
+    ldA(255);
+    sta(V.OVER_LO);
+    code.ret();
+    code.label('GameOverDone');
+    code.call('ReturnToTitle');
     code.ret();
 
     // ------------------------------------------------------------------
@@ -437,6 +511,8 @@
     sta(V.SLIDE_DIR);
     sta(V.MELODY_HOLD);
     sta(V.CRUMBLE_TIMER);
+    sta(V.OVER_LO);
+    sta(V.OVER_HI);
     ldA(3);
     sta(V.LIVES);
     ldA(0xFF);
@@ -451,6 +527,13 @@
     // Playing: tile-hop platformer.
     // ------------------------------------------------------------------
     code.label('PlayingState');
+    // Animated spikes and elevators tick once per frame; both stop playing
+    // (carry set) when they hurt the hero or reach the exit.
+    code.call('TickSpikes');
+    code.ret('c');
+    code.call('TickElevators');
+    code.ret('c');
+
     lda(V.ANIM_TICK);
     code.inc_a();
     code.cp_n(16);
@@ -708,6 +791,19 @@
     code.jp('TouchExit', 'z');
     code.cp_n(15); // game complete
     code.jp('TouchComplete', 'z');
+    code.cp_n(GBM.Model.SPIKE_CODE); // animated spikes
+    code.jp('TouchSpike', 'z');
+    code.and_r(R.A);
+    code.ret();
+
+    code.label('TouchSpike');
+    lda(V.SPIKE_TICK);
+    code.cp_n(GBM.Model.SPIKE_UP_AT);
+    code.jp('TouchSpikeSafe', 'c'); // retracted: the hero can walk through
+    code.call('HurtHero');
+    code.scf();
+    code.ret();
+    code.label('TouchSpikeSafe');
     code.and_r(R.A);
     code.ret();
 
@@ -752,6 +848,7 @@
     sta(V.PREV_JUMP);
     sta(V.SLIDE_DIR);
     sta(V.CRUMBLE_TIMER);
+    code.call('ResetCamera');
     code.ret();
 
     // ------------------------------------------------------------------
@@ -832,6 +929,10 @@
     code.jp('SupportNo', 'c');
     code.cp_n(15);
     code.jp('SupportYes', 'c');
+    code.cp_n(GBM.Model.ELEVATOR_CODE_BASE);
+    code.jp('SupportNo', 'c');
+    code.cp_n(GBM.Model.SPIKE_CODE);
+    code.jp('SupportYes', 'c'); // elevator blocks carry the hero
     code.label('SupportNo');
     code.and_r(R.A);
     code.ret();
@@ -848,6 +949,10 @@
     code.jp('SolidNo', 'c');
     code.cp_n(15);
     code.jp('SolidYes', 'c');
+    code.cp_n(GBM.Model.ELEVATOR_CODE_BASE);
+    code.jp('SolidNo', 'c');
+    code.cp_n(GBM.Model.SPIKE_CODE);
+    code.jp('SolidYes', 'c'); // elevator blocks are solid
     code.label('SolidNo');
     code.and_r(R.A);
     code.ret();
@@ -1251,15 +1356,21 @@
     // Read the map shadow at (B = row, C = column); A = tile, HL = shadow cell.
     code.label('GetMapTile');
     code.ld_a_b();
-    code.sla_a();
-    code.sla_a();
-    code.sla_a();
-    code.sla_a();
-    code.ld_l_a();
-    code.ld_r_n(R.H, 0);
+    code.srl_a();
+    code.srl_a();
+    code.srl_a();
+    code.ld_r_r(R.H, R.A); // high byte of row * 32
     code.ld_a_b();
     code.sla_a();
     code.sla_a();
+    code.sla_a();
+    code.sla_a();
+    code.sla_a();
+    code.ld_l_a(); // low byte of row * 32 (HL = row * 32)
+    code.ld_a_b();
+    code.sla_a();
+    code.sla_a();
+    code.sla_a(); // row * 8 (40-wide rows: 32 + 8)
     code.ld_e_a();
     code.ld_r_n(R.D, 0);
     code.add_hl_rr(1);
@@ -1272,7 +1383,15 @@
     code.ld_a_hl();
     code.ret();
 
-    // Clear the visible BG tile at (B = row, C = column).
+    // Wait until the PPU is not drawing (mode 3) before touching VRAM.
+    code.label('WaitVramSafe');
+    code.ldh_a_n(0x41);
+    code.and_n(0x03);
+    code.cp_n(3);
+    code.jr('WaitVramSafe', 'z');
+    code.ret();
+
+    // Clear the visible BG tile at (B = row, C = world column).
     code.label('ClearVramTile');
     code.ld_a_b();
     code.ld_l_a();
@@ -1283,62 +1402,260 @@
     code.add_hl_rr(2);
     code.add_hl_rr(2);
     code.ld_a_c();
+    code.and_n(0x1F); // BG map columns wrap at 32
     code.ld_e_a();
     code.ld_r_n(R.D, 0);
     code.add_hl_rr(1);
     code.ld_de_nn(0x9860);
     code.add_hl_rr(1);
+    code.call('WaitVramSafe');
     code.ld_hl_n(0);
     code.ret();
 
-    // Copy 14 rows of 20 tiles from the WRAM shadow (HL) to BG rows 3..16.
+    // Write a tile at (B = row, C = world column); A = BG tile index.
+    code.label('SetVramTile');
+    code.push_af();
+    code.ld_a_b();
+    code.ld_l_a();
+    code.ld_r_n(R.H, 0);
+    code.add_hl_rr(2);
+    code.add_hl_rr(2);
+    code.add_hl_rr(2);
+    code.add_hl_rr(2);
+    code.add_hl_rr(2);
+    code.ld_a_c();
+    code.and_n(0x1F); // BG map columns wrap at 32
+    code.ld_e_a();
+    code.ld_r_n(R.D, 0);
+    code.add_hl_rr(1);
+    code.ld_de_nn(0x9860);
+    code.add_hl_rr(1);
+    code.call('WaitVramSafe');
+    code.pop_af();
+    code.ld_hl_a();
+    code.ret();
+
+    // A = level tile code -> A = BG tile index (0 = empty).
+    code.label('CodeToTile');
+    code.cp_n(1);
+    code.jp('CodeToTileZero', 'c');
+    code.cp_n(7);
+    code.jp('CodeToTileBlocks', 'nc');
+    code.add_a_n(59); // solid..exit -> tiles 60..65
+    code.ret();
+    code.label('CodeToTileBlocks');
+    code.cp_n(11);
+    code.jp('CodeToTileZero', 'c');
+    code.cp_n(16);
+    code.jp('CodeToTileExtra', 'nc');
+    code.add_a_n(55); // ice, crumble, belts, game complete -> tiles 66..70
+    code.ret();
+    code.label('CodeToTileExtra');
+    code.cp_n(GBM.Model.ELEVATOR_CODE_BASE);
+    code.jp('CodeToTileZero', 'c'); // enemy tiles 16..18 are sprites
+    code.cp_n(GBM.Model.SPIKE_CODE);
+    code.jp('CodeToTileSpikes', 'z');
+    code.jp('CodeToTileElevator', 'c'); // 19..50: elevator blocks
+    code.jp('CodeToTileZero');
+    code.label('CodeToTileElevator');
+    ldA(GBM.Model.ELEVATOR_TILE);
+    code.ret();
+    code.label('CodeToTileSpikes');
+    ldA(GBM.Model.SPIKE_TILE);
+    code.ret();
+    code.label('CodeToTileZero');
+    code.xor_r(R.A);
+    code.ret();
+
+    // Copy the 40-tile-wide map shadow (HL) into the 32-column BG window
+    // (BG rows 3..16); columns repeat at the 32-column BG map boundary.
     code.label('CopyLevelToVram');
+    code.ld_hl_nn(MAP_SHADOW);
     code.ld_de_nn(0x9860);
     code.ld_r_n(R.B, 14);
     code.label('CopyLevelRow');
     code.push_bc();
-    code.ld_r_n(R.C, 20);
+    code.ld_r_n(R.C, 32);
     code.label('CopyLevelBytes');
     code.ld_a_hlplus();
-    code.cp_n(1);
-    code.jp('CopyLevelZero', 'c');
-    code.cp_n(7);
-    code.jp('CopyLevelBlocks', 'nc');
-    code.add_a_n(59); // solid..exit -> tiles 60..65
-    code.jp('CopyLevelTile');
-    code.label('CopyLevelBlocks');
-    code.cp_n(11);
-    code.jp('CopyLevelZero', 'c');
-    code.cp_n(16);
-    code.jp('CopyLevelZero', 'nc');
-    code.add_a_n(55); // ice, crumble, belts, game complete -> tiles 66..70
-    code.jp('CopyLevelTile');
-    code.label('CopyLevelZero');
-    code.xor_r(R.A);
-    code.label('CopyLevelTile');
+    code.call('CodeToTile');
     code.ld_de_a();
     code.inc_de();
     code.dec_c();
     code.jr('CopyLevelBytes', 'nz');
-    for (var pad = 0; pad < 12; pad++) code.inc_de();
+    for (var skipCol = 0; skipCol < 8; skipCol++) code.inc_hl_pair();
     code.pop_bc();
     code.dec_b();
     code.jr('CopyLevelRow', 'nz');
     code.ret();
 
+    // Stream one world column (A = world x, 0..39) from the map shadow into
+    // the BG map ring column (world x & 31), BG rows 3..16.
+    code.label('DrawWorldColumn');
+    sta(V.COL_X);
+    code.and_n(0x1F);
+    code.ld_e_a();
+    code.ld_r_n(R.D, 0);
+    code.ld_hl_nn(0x9860);
+    code.add_hl_rr(1);
+    code.push_hl();
+    lda(V.COL_X);
+    code.ld_r_r(R.E, R.A);
+    code.ld_r_n(R.D, 0);
+    code.ld_hl_nn(MAP_SHADOW);
+    code.add_hl_rr(1);
+    code.pop_de(); // DE = VRAM destination
+    code.ld_r_n(R.C, 14);
+    code.label('DrawWorldColumnLoop');
+    code.ld_a_hl();
+    code.call('CodeToTile');
+    code.push_af();
+    code.call('WaitVramSafe');
+    code.pop_af();
+    code.ld_de_a();
+    code.ld_a_l();
+    code.add_a_n(GBM.Model.LEVEL_WIDTH);
+    code.ld_l_a();
+    code.ld_a_h();
+    code.adc_a_n(0);
+    code.ld_h_a();
+    code.ld_a_e();
+    code.add_a_n(32);
+    code.ld_e_a();
+    code.ld_a_d();
+    code.adc_a_n(0);
+    code.ld_d_a();
+    code.dec_c();
+    code.jr('DrawWorldColumnLoop', 'nz');
+    code.ret();
+
+    // Scroll the 20-tile view once the hero passes the centre: the camera
+    // follows the hero (screen column 10) and clamps at both ends.
+    code.label('UpdateCamera');
+    lda(V.PLAYER_X);
+    code.cp_n(10);
+    code.jp('CamAtLeftEnd', 'c');
+    code.sub_n(10);
+    code.cp_n(GBM.Model.LEVEL_WIDTH - GBM.Model.VIEW_WIDTH + 1);
+    code.jp('CamAtRightEnd', 'nc');
+    code.label('CamHaveTarget');
+    code.ld_r_r(R.B, R.A); // B = target camera column
+    code.label('CamLoop');
+    lda(V.CAM_X);
+    code.cp_r(R.B);
+    code.jp('CamApply', 'z');
+    code.jp('CamStepLeft', 'nc');
+    // Step right: the column entering on the right is old + 20.
+    lda(V.CAM_X);
+    code.add_a_n(GBM.Model.VIEW_WIDTH);
+    code.call('DrawWorldColumn');
+    lda(V.CAM_X);
+    code.inc_a();
+    sta(V.CAM_X);
+    code.jp('CamLoop');
+    code.label('CamStepLeft');
+    lda(V.CAM_X);
+    code.dec_a();
+    sta(V.CAM_X);
+    code.call('DrawWorldColumn');
+    code.jp('CamLoop');
+    code.label('CamAtLeftEnd');
+    code.xor_r(R.A);
+    code.jp('CamHaveTarget');
+    code.label('CamAtRightEnd');
+    ldA(GBM.Model.LEVEL_WIDTH - GBM.Model.VIEW_WIDTH);
+    code.jp('CamHaveTarget');
+    code.label('CamApply');
+    lda(V.CAM_X);
+    code.sla_a();
+    code.sla_a();
+    code.sla_a();
+    code.ldh_n_a(0x43); // SCX = camera * 8
+    code.ret();
+
+    // Respawn: snap the camera back to the left end and restore any BG
+    // columns the 32-column ring window had overwritten.
+    code.label('ResetCamera');
+    lda(V.CAM_X);
+    code.and_r(R.A);
+    code.ret('z');
+    code.di();
+    code.label('ResetCamWait');
+    code.ldh_a_n(0x44);
+    code.cp_n(144);
+    code.jr('ResetCamWait', 'c');
+    code.xor_r(R.A);
+    code.ldh_n_a(0x40); // LCD off while the window is restored
+    lda(V.CAM_X);
+    code.cp_n(13);
+    code.jp('ResetCamClear', 'c');
+    code.sub_n(12);
+    code.ld_r_r(R.C, R.A); // columns to restore (1..8)
+    code.xor_r(R.A);
+    code.ld_r_r(R.B, R.A); // world column 0
+    code.label('ResetCamCol');
+    code.ld_a_b();
+    code.push_bc();
+    code.call('DrawWorldColumn');
+    code.pop_bc();
+    code.inc_r(R.B);
+    code.dec_c();
+    code.jr('ResetCamCol', 'nz');
+    code.label('ResetCamClear');
+    code.xor_r(R.A);
+    sta(V.CAM_X);
+    code.ldh_n_a(0x43); // SCX = 0
+    code.ldh_n_a(0x4A); // WY = 0: top HUD strip
+    code.ldh_n_a(0x0F); // IF = 0
+    ldA(24);
+    code.ldh_n_a(0x45); // LYC = 24
+    ldA(0x40);
+    code.ldh_n_a(0x41); // STAT: LYC interrupt
+    ldA(0xF3);
+    code.ldh_n_a(0x40); // LCD on + window map 0x9C00
+    code.ei();
+    code.ret();
+
+    // Win screen: leave gameplay, disable the window, redraw the level from
+    // the left end with SCX = 0 and keep the stats rows static.
+    code.label('OverlayCameraReset');
+    code.di();
+    code.label('OverlayCamWait');
+    code.ldh_a_n(0x44);
+    code.cp_n(144);
+    code.jr('OverlayCamWait', 'c');
+    code.xor_r(R.A);
+    code.ldh_n_a(0x40); // LCD off
+    sta(V.CAM_X);
+    code.ldh_n_a(0x43); // SCX = 0
+    code.ldh_n_a(0x41); // STAT off
+    code.ldh_n_a(0x4A); // WY = 0
+    code.call('CopyLevelToVram');
+    code.ret(); // the caller draws the overlay rows, then switches the LCD on
+
     // Load LEVEL_INDEX: copy the map to VRAM + shadow and set the start tile.
     code.label('LoadLevel');
     lda(V.LEVEL_INDEX);
     code.ld_r_r(R.H, R.A);
-    code.ld_r_n(R.L, 0);
+    code.ld_r_n(R.L, 0); // HL = level * 256
+    code.add_hl_rr(2); // HL = level * 512
+    lda(V.LEVEL_INDEX);
     code.sla_a();
     code.sla_a();
     code.sla_a();
     code.sla_a();
-    code.sla_a();
+    code.sla_a(); // x32
     code.ld_e_a();
     code.ld_r_n(R.D, 0);
-    code.add_hl_rr(1);
+    code.add_hl_rr(1); // HL += level * 32
+    lda(V.LEVEL_INDEX);
+    code.sla_a();
+    code.sla_a();
+    code.sla_a();
+    code.sla_a(); // x16
+    code.ld_e_a();
+    code.ld_r_n(R.D, 0);
+    code.add_hl_rr(1); // HL += level * 16 (total stride 560)
     code.ld_de_nn('level_maps');
     code.add_hl_rr(1);
     code.push_hl();
@@ -1352,28 +1669,38 @@
     code.pop_hl();
 
     code.ld_de_nn(MAP_SHADOW);
-    code.ld_bc_nn(280);
+    code.ld_bc_nn(GBM.Model.LEVEL_WIDTH * GBM.Model.LEVEL_HEIGHT);
     code.call('CopyBytes');
     code.ld_hl_nn(MAP_SHADOW);
     code.call('CopyLevelToVram');
+    code.call('LoadElevators'); // record elevator starts before the timer runs
+    code.xor_r(R.A);
+    sta(V.ELEV_TICK);
+    sta(V.SPIKE_TICK);
+    sta(V.CAM_X);
+    code.ldh_n_a(0x43); // SCX = 0: start at the left end of the wide level
+    code.call('SpikesDownFrame'); // spikes start retracted
 
-    copyBlock('row1_level', 0x9820, 20);
-    copyBlock('status_play', 0x9840, 20);
+    // Window HUD map at 0x9C00: title, level + score, lives, then controls.
+    copyBlock('bg_map', 0x9C00, 20);
+    copyBlock('row1_level', 0x9C20, 20);
+    copyBlock('status_play', 0x9C40, 20);
+    copyBlock('controls_row', 0x9C60, 20);
     lda(V.LEVEL_INDEX);
     code.inc_a(); // level number 1..LEVEL_COUNT
     code.cp_n(10);
     code.jp('LevelOneDigit', 'c');
     code.sub_n(10); // ones digit 0..7
     code.add_a_n(17); // tile 17 is '0'
-    sta(0x982D);
+    sta(0x9C2D);
     ldA(18); // '1' in the tens place
-    sta(0x982C);
+    sta(0x9C2C);
     code.jp('LevelNumberDone');
     code.label('LevelOneDigit');
     code.add_a_n(17); // 1 -> 18 ('1') ... 9 -> 26 ('9')
-    sta(0x982C);
+    sta(0x9C2C);
     ldA(1); // blank in the ones place
-    sta(0x982D);
+    sta(0x9C2D);
     code.label('LevelNumberDone');
     code.call('UpdateHudDigits');
 
@@ -1430,12 +1757,47 @@
     code.dec_b();
     code.jr('LoadEnemySlot', 'nz');
 
-    ldA(0x93);
-    code.ldh_n_a(0x40);
+    // Window split: the HUD shows for screen rows 0..2, the playfield shows
+    // for rows 3..16 and the window returns at row 17 for the controls row.
+    ldA(7);
+    code.ldh_n_a(0x4B); // WX = 7 (window at x = 0)
     code.xor_r(R.A);
-    code.ldh_n_a(0x0F);
+    code.ldh_n_a(0x4A); // WY = 0
+    code.ldh_n_a(0x42); // SCY = 0
+    code.ldh_n_a(0x0F); // IF = 0
+    ldA(24);
+    code.ldh_n_a(0x45); // LYC = 24
+    ldA(0x40);
+    code.ldh_n_a(0x41); // STAT: LYC interrupt only
+    ldA(0xF3); // LCD on, window on at 0x9C00, window enabled
+    code.ldh_n_a(0x40);
+    ldA(0x03); // IE: VBlank + LCD STAT
+    code.ldh_n_a(0xFF);
     code.ei();
     code.ret();
+
+    // LCD STAT (LYC) handler: switch the window between the HUD strips and
+    // the scrolling playfield mid-frame.
+    code.label('STATISR');
+    code.push_af();
+    code.ldh_a_n(0x44);
+    code.cp_n(100);
+    code.jp('STATBottom', 'nc');
+    // LY = 24: hide the window for the playfield rows.
+    ldA(144);
+    code.ldh_n_a(0x4A); // WY = 144
+    ldA(135);
+    code.ldh_n_a(0x45); // next split at LY = 135
+    code.jp('STATDone');
+    code.label('STATBottom');
+    // LY = 135: bring the window back for screen row 17 (controls).
+    ldA(136);
+    code.ldh_n_a(0x4A); // WY = 136
+    ldA(24);
+    code.ldh_n_a(0x45); // next split at LY = 24
+    code.label('STATDone');
+    code.pop_af();
+    code.reti();
 
     code.label('AdvanceLevel');
     lda(V.LEVEL_INDEX);
@@ -1460,7 +1822,13 @@
     ldA(0x80);
     code.ldh_n_a(0x19);
     code.call('UpdateBestScore');
+    code.call('OverlayCameraReset');
     code.call('ShowWin');
+    ldA(0x93);
+    code.ldh_n_a(0x40); // LCD on with the GAME COMPLETE screen drawn
+    code.xor_r(R.A);
+    code.ldh_n_a(0x0F);
+    code.ei();
     code.call('SfxCatch');
     code.ret();
 
@@ -1657,21 +2025,23 @@
     code.ret();
 
     code.label('UpdateScoreDigits');
+    code.call('WaitVramSafe');
     lda(V.SCORE);
     code.add_a_n(17);
-    sta(0x9846);
+    sta(0x9C46);
     lda(V.SCORE + 1);
     code.add_a_n(17);
-    sta(0x9847);
+    sta(0x9C47);
     lda(V.SCORE + 2);
     code.add_a_n(17);
-    sta(0x9848);
+    sta(0x9C48);
     code.ret();
 
     code.label('UpdateLivesDigit');
+    code.call('WaitVramSafe');
     lda(V.LIVES);
     code.add_a_n(17);
-    sta(0x9850); // row 2, col 16
+    sta(0x9C50); // window row 2, col 16
     code.ret();
 
     code.label('LoseLife');
@@ -1686,9 +2056,14 @@
     code.and_r(R.A);
     code.ret('nz');
 
-    // No lives left: game over.
-    ldA(2);
+    // No lives left: GAME OVER screen, held for 5 seconds.
+    ldA(3);
     sta(V.GAME_STATE);
+    // 300 frames at 59.73 Hz: 299 = 0x012B counts down to the title return.
+    ldA(1);
+    sta(V.OVER_HI);
+    ldA(43);
+    sta(V.OVER_LO);
     code.xor_r(R.A);
     sta(V.SND_ON); // stop the tune loop
     code.ldh_n_a(0x12); // silence pulse 1
@@ -1703,26 +2078,86 @@
     code.ret();
 
     code.label('ShowGameOver');
-    copyBlock('row1_over', 0x9820, 20);
-    copyBlock('row2_over', 0x9840, 20);
+    // Dedicated GAME OVER screen: the playfield and HUD are cleared while the
+    // LCD is off, then GAME OVER, SCORE, BEST, the hero and PLEASE WAIT show.
+    code.di();
+    code.label('GameOverWaitVBlank');
+    code.ldh_a_n(0x44);
+    code.cp_n(144);
+    code.jr('GameOverWaitVBlank', 'c');
+    code.xor_r(R.A);
+    code.ldh_n_a(0x40); // LCD off while the screen is drawn
+    sta(V.CAM_X);
+    code.ldh_n_a(0x43); // SCX = 0
+    code.ldh_n_a(0x41); // STAT off: no window split on this screen
+    code.ldh_n_a(0x4A); // WY = 0
+    code.ld_hl_nn(0x9820);
+    code.ld_bc_nn(512); // rows 1..16
+    code.call('FillZero');
+    copyBlock('row1_over', 0x9840, 20); // row 2: GAME OVER
+    copyBlock('row2_over', 0x9880, 20); // row 4: SCORE 000
+    copyBlock('row3_over', 0x98A0, 20); // row 5: BEST 000
+    copyBlock('row4_over', 0x99E0, 20); // row 15: PLEASE WAIT
     lda(V.SCORE);
     code.add_a_n(17);
-    sta(0x9831); // row 1, col 17
+    sta(0x988B); // row 4, col 11
     lda(V.SCORE + 1);
     code.add_a_n(17);
-    sta(0x9832);
+    sta(0x988C);
     lda(V.SCORE + 2);
     code.add_a_n(17);
-    sta(0x9833);
+    sta(0x988D);
     lda(V.BEST);
     code.add_a_n(17);
-    sta(0x9846); // row 2, col 6
+    sta(0x98AB); // row 5, col 11
     lda(V.BEST + 1);
     code.add_a_n(17);
-    sta(0x9847);
+    sta(0x98AC);
     lda(V.BEST + 2);
     code.add_a_n(17);
-    sta(0x9848);
+    sta(0x98AD);
+    ldA(0x93);
+    code.ldh_n_a(0x40); // LCD on
+    code.xor_r(R.A);
+    code.ldh_n_a(0x0F);
+    code.ei();
+    code.ret();
+
+    code.label('ReturnToTitle');
+    // Back to the title screen after the GAME OVER hold: clear the playfield,
+    // restore the title rows and best score, and loop the title tune.
+    code.di();
+    code.label('TitleWaitVBlank');
+    code.ldh_a_n(0x44);
+    code.cp_n(144);
+    code.jr('TitleWaitVBlank', 'c');
+    code.xor_r(R.A);
+    code.ldh_n_a(0x40); // LCD off while the title screen is restored
+    sta(V.CAM_X);
+    code.ldh_n_a(0x43); // SCX = 0
+    code.ldh_n_a(0x41); // STAT off: full-screen title layout
+    code.ldh_n_a(0x4A); // WY = 0
+    code.ld_hl_nn(0x9820);
+    code.ld_bc_nn(512); // rows 1..16
+    code.call('FillZero');
+    copyBlock('row1_title', 0x9820, 20);
+    copyBlock('status_title', 0x9840, 20);
+    copyBlock('controls_row', 0x9A20, 20);
+    code.call('ShowTitleBest');
+    code.xor_r(R.A);
+    sta(V.GAME_STATE);
+    sta(V.OVER_LO);
+    sta(V.OVER_HI);
+    sta(V.SND_TICK);
+    ldA(0xFF);
+    sta(V.SND_STEP);
+    ldA(1);
+    sta(V.SND_ON);
+    ldA(0x93);
+    code.ldh_n_a(0x40); // LCD on
+    code.xor_r(R.A);
+    code.ldh_n_a(0x0F);
+    code.ei();
     code.ret();
 
     code.label('ShowWin');
@@ -1859,7 +2294,11 @@
     code.ld_de_nn(0xC100);
     lda(V.GAME_STATE);
     code.cp_n(1);
-    code.jp('HeroHidden', 'nz');
+    code.jp('RenderPlayingHero', 'z');
+    code.cp_n(3);
+    code.jp('RenderOverHero', 'z');
+    code.jp('HeroHidden');
+    code.label('RenderPlayingHero');
     lda(V.PLAYER_Y);
     code.sla_a();
     code.sla_a();
@@ -1868,6 +2307,11 @@
     code.ld_de_a();
     code.inc_de();
     lda(V.PLAYER_X);
+    code.ld_r_r(R.C, R.A);
+    lda(V.CAM_X);
+    code.ld_r_r(R.B, R.A);
+    code.ld_a_c();
+    code.sub_r(R.B); // hero screen column = world X - camera
     code.sla_a();
     code.sla_a();
     code.sla_a();
@@ -1875,7 +2319,23 @@
     code.ld_de_a();
     code.inc_de();
     lda(V.ANIM_FRAME);
-    code.add_a_n(71);
+    code.add_a_n(actorBase);
+    code.ld_de_a();
+    code.inc_de();
+    code.xor_r(R.A);
+    code.ld_de_a();
+    code.inc_de();
+    code.jp('RenderEnemies');
+
+    // Static hero in the centre of the GAME OVER screen (screen 76, 68).
+    code.label('RenderOverHero');
+    ldA(84); // OAM Y = screen Y + 16
+    code.ld_de_a();
+    code.inc_de();
+    ldA(84); // OAM X = screen X + 8
+    code.ld_de_a();
+    code.inc_de();
+    ldA(actorBase); // hero frame A
     code.ld_de_a();
     code.inc_de();
     code.xor_r(R.A);
@@ -1889,7 +2349,7 @@
     code.inc_de();
     code.ld_de_a();
     code.inc_de();
-    ldA(71);
+    ldA(actorBase);
     code.ld_de_a();
     code.inc_de();
     code.xor_r(R.A);
@@ -1909,6 +2369,21 @@
       lda(rb);
       code.and_r(R.A);
       code.jp(rhidden, 'z');
+      // Screen column = enemy world X - camera; hide enemies off screen.
+      lda(rb + 1); // world x
+      code.ld_r_r(R.C, R.A);
+      lda(V.CAM_X);
+      code.ld_r_r(R.B, R.A);
+      code.ld_a_c();
+      code.sub_r(R.B);
+      code.jp(rhidden, 'c');
+      code.cp_n(GBM.Model.VIEW_WIDTH);
+      code.jp(rhidden, 'nc');
+      code.sla_a();
+      code.sla_a();
+      code.sla_a();
+      code.add_a_n(8);
+      sta(V.SPRITE_X);
       lda(rb + 2); // y
       code.sla_a();
       code.sla_a();
@@ -1916,21 +2391,17 @@
       code.add_a_n(40);
       code.ld_de_a();
       code.inc_de();
-      lda(rb + 1); // x
-      code.sla_a();
-      code.sla_a();
-      code.sla_a();
-      code.add_a_n(8);
+      lda(V.SPRITE_X);
       code.ld_de_a();
       code.inc_de();
-      lda(rb); // type: walker/flyer/chaser share frames 73-74; bouncer 75-76, sprinter 77-78, hunter 79-80
+      lda(rb); // type: walker/flyer/chaser share frames 76-77; bouncer 78-79, sprinter 80-81, hunter 82-83
       code.cp_n(4);
       code.jp('EnemyTileBase' + rs, 'c');
       code.sla_a();
-      code.add_a_n(67);
+      code.add_a_n(enemyTypeOffset);
       code.jp('EnemyTileFrame' + rs);
       code.label('EnemyTileBase' + rs);
-      ldA(73);
+      ldA(enemySharedBase);
       code.label('EnemyTileFrame' + rs);
       code.ld_r_r(R.B, R.A);
       lda(V.ANIM_FRAME);
@@ -1947,7 +2418,7 @@
       code.inc_de();
       code.ld_de_a();
       code.inc_de();
-      ldA(73);
+      ldA(enemySharedBase);
       code.ld_de_a();
       code.inc_de();
       ldA(0x10);
@@ -2011,6 +2482,529 @@
     code.ret();
 
     // ------------------------------------------------------------------
+    // Elevators and animated spikes.
+    // ------------------------------------------------------------------
+    // HL = ELEV_* parallel array entry for the current EV_SLOT.
+    function elevPoint(base) {
+      lda(V.EV_SLOT);
+      code.ld_r_r(R.B, R.A);
+      code.ld_hl_nn(base);
+      code.ld_a_l();
+      code.add_a_r(R.B);
+      code.ld_l_a();
+    }
+    function elevLoad(base) {
+      elevPoint(base);
+      code.ld_a_hl();
+    }
+    function elevSave(base) {
+      code.push_af();
+      elevPoint(base);
+      code.pop_af();
+      code.ld_hl_a();
+    }
+
+    // Copy the raised or retracted spike art into the spike BG tile slot.
+    code.label('SpikesUpFrame');
+    code.ld_hl_nn('world_tiles');
+    code.ld_de_nn(SPIKE_VRAM_ADDR);
+    code.ld_bc_nn(SPIKE_UP_OFFSET);
+    code.add_hl_rr(0);
+    code.ld_bc_nn(16);
+    code.jr('CopySpikeBytes');
+    code.label('SpikesDownFrame');
+    code.ld_hl_nn('world_tiles');
+    code.ld_de_nn(SPIKE_VRAM_ADDR);
+    code.ld_bc_nn(SPIKE_DOWN_OFFSET);
+    code.add_hl_rr(0);
+    code.ld_bc_nn(16);
+    code.label('CopySpikeBytes');
+    code.push_bc();
+    code.call('WaitVramSafe');
+    code.pop_bc();
+    code.ld_a_hlplus();
+    code.ld_de_a();
+    code.inc_de();
+    code.dec_bc();
+    code.ld_r_r(R.A, R.B);
+    code.or_r(R.C);
+    code.jr('CopySpikeBytes', 'nz');
+    code.ret();
+
+    // Advance the spike cycle. Returns carry set when the spikes pop up under
+    // the hero and hurt them.
+    code.label('TickSpikes');
+    lda(V.SPIKE_TICK);
+    code.inc_a();
+    code.cp_n(GBM.Model.SPIKE_PERIOD);
+    code.jp('SpikeTickNoWrap', 'c');
+    code.xor_r(R.A);
+    code.label('SpikeTickNoWrap');
+    sta(V.SPIKE_TICK);
+    code.and_r(R.A);
+    code.jp('SpikeTickDown', 'z');
+    code.cp_n(GBM.Model.SPIKE_UP_AT);
+    code.jp('SpikeTickRaise', 'z');
+    code.and_r(R.A);
+    code.ret();
+    code.label('SpikeTickDown');
+    code.call('SpikesDownFrame');
+    code.and_r(R.A);
+    code.ret();
+    code.label('SpikeTickRaise');
+    code.call('SpikesUpFrame');
+    lda(V.PLAYER_Y);
+    code.ld_r_r(R.B, R.A);
+    lda(V.PLAYER_X);
+    code.ld_r_r(R.C, R.A);
+    code.call('GetMapTile');
+    code.cp_n(GBM.Model.SPIKE_CODE);
+    code.jp('SpikeTickSafe', 'nz');
+    code.call('HurtHero');
+    code.scf();
+    code.ret();
+    code.label('SpikeTickSafe');
+    code.and_r(R.A);
+    code.ret();
+
+    // Record each elevator tile in the copied map shadow (up to ELEV_SLOTS).
+    code.label('LoadElevators');
+    code.ld_hl_nn(ELEV_DATA);
+    code.ld_r_n(R.B, ELEV_SLOTS);
+    code.label('ClearElevSlot');
+    code.ld_hl_n(0xFF); // dir 0xFF = empty slot
+    code.inc_hl_pair();
+    code.dec_b();
+    code.jp('ClearElevSlot', 'nz');
+    code.ld_hl_nn(MAP_SHADOW);
+    code.ld_r_n(R.D, 0); // y
+    code.xor_r(R.A);
+    code.ld_r_r(R.B, R.A); // next slot index
+    code.label('ScanElevRow');
+    code.ld_r_n(R.E, 0); // x
+    code.label('ScanElevCell');
+    code.ld_a_hl();
+    code.cp_n(GBM.Model.ELEVATOR_CODE_BASE);
+    code.jp('ScanElevNext', 'c');
+    code.cp_n(GBM.Model.SPIKE_CODE);
+    code.jp('ScanElevNext', 'nc');
+    code.ld_r_r(R.C, R.A); // C = level tile code
+    code.ld_a_b();
+    code.cp_n(ELEV_SLOTS);
+    code.jp('ScanElevNext', 'nc'); // no free slot: leave the tile still
+    code.push_hl();
+    // dir = (code - 19) >> 3
+    code.ld_hl_nn(ELEV_DATA);
+    code.ld_a_l();
+    code.add_a_r(R.B);
+    code.ld_l_a();
+    code.ld_a_c();
+    code.sub_n(GBM.Model.ELEVATOR_CODE_BASE);
+    code.srl_a();
+    code.srl_a();
+    code.srl_a();
+    code.ld_hl_a();
+    // dist = ((code - 19) & 7) + 1
+    code.ld_hl_nn(ELEV_DATA + 8);
+    code.ld_a_l();
+    code.add_a_r(R.B);
+    code.ld_l_a();
+    code.ld_a_c();
+    code.sub_n(GBM.Model.ELEVATOR_CODE_BASE);
+    code.and_n(7);
+    code.inc_a();
+    code.ld_hl_a();
+    // x
+    code.ld_hl_nn(ELEV_DATA + 16);
+    code.ld_a_l();
+    code.add_a_r(R.B);
+    code.ld_l_a();
+    code.ld_a_e();
+    code.ld_hl_a();
+    // y
+    code.ld_hl_nn(ELEV_DATA + 24);
+    code.ld_a_l();
+    code.add_a_r(R.B);
+    code.ld_l_a();
+    code.ld_a_d();
+    code.ld_hl_a();
+    // offset = 0
+    code.ld_hl_nn(ELEV_DATA + 32);
+    code.ld_a_l();
+    code.add_a_r(R.B);
+    code.ld_l_a();
+    code.xor_r(R.A);
+    code.ld_hl_a();
+    // sign = 0
+    code.ld_hl_nn(ELEV_DATA + 40);
+    code.ld_a_l();
+    code.add_a_r(R.B);
+    code.ld_l_a();
+    code.xor_r(R.A);
+    code.ld_hl_a();
+    code.pop_hl();
+    code.inc_b();
+    code.label('ScanElevNext');
+    code.inc_hl_pair();
+    code.inc_r(R.E);
+    code.ld_a_e();
+    code.cp_n(GBM.Model.LEVEL_WIDTH);
+    code.jp('ScanElevCell', 'nz');
+    code.inc_r(R.D);
+    code.ld_a_d();
+    code.cp_n(GBM.Model.LEVEL_HEIGHT);
+    code.ret('z');
+    code.jp('ScanElevRow');
+
+    // One elevator tile step every ELEVATOR_STEP_FRAMES frames.
+    code.label('TickElevators');
+    lda(V.ELEV_TICK);
+    code.inc_a();
+    code.cp_n(GBM.Model.ELEVATOR_STEP_FRAMES);
+    code.jp('ElevTickNoWrap', 'c');
+    code.xor_r(R.A);
+    code.label('ElevTickNoWrap');
+    sta(V.ELEV_TICK);
+    code.and_r(R.A);
+    code.ret('nz');
+    code.jp('UpdateElevators');
+
+    // Move every active elevator one tile and carry the hero standing on it.
+    // Returns carry set if the hero was hurt or left the level.
+    code.label('UpdateElevators');
+    code.xor_r(R.A);
+    sta(V.EV_SLOT);
+    code.label('ElevSlotLoop');
+    lda(V.EV_SLOT);
+    code.cp_n(ELEV_SLOTS);
+    code.jp('ElevAllDone', 'nc');
+    elevLoad(ELEV_DATA);
+    code.cp_n(0xFF);
+    code.jp('ElevNextSlot', 'z');
+    sta(V.EV_DIR);
+    elevLoad(ELEV_DATA + 8);
+    sta(V.EV_DIST);
+    elevLoad(ELEV_DATA + 16);
+    sta(V.EV_X);
+    elevLoad(ELEV_DATA + 24);
+    sta(V.EV_Y);
+    elevLoad(ELEV_DATA + 32);
+    sta(V.EV_OFF);
+    elevLoad(ELEV_DATA + 40);
+    sta(V.EV_SIGN);
+
+    // EV_STEP = 1 when heading out (sign 0), 0 when heading back (sign 1).
+    code.and_r(R.A);
+    code.jp('ElevMovingOut', 'z');
+    code.xor_r(R.A);
+    sta(V.EV_STEP);
+    code.jp('ElevStepReady');
+    code.label('ElevMovingOut');
+    ldA(1);
+    sta(V.EV_STEP);
+    code.label('ElevStepReady');
+
+    // Base delta from the direction: 0 up, 1 down, 2 left, 3 right.
+    lda(V.EV_DIR);
+    code.cp_n(0);
+    code.jp('ElevDirUp', 'z');
+    code.cp_n(1);
+    code.jp('ElevDirDown', 'z');
+    code.cp_n(2);
+    code.jp('ElevDirLeft', 'z');
+    ldA(1);
+    sta(V.EV_MX);
+    code.xor_r(R.A);
+    sta(V.EV_MY);
+    code.jp('ElevDirSet');
+    code.label('ElevDirUp');
+    code.xor_r(R.A);
+    sta(V.EV_MX);
+    ldA(2);
+    sta(V.EV_MY);
+    code.jp('ElevDirSet');
+    code.label('ElevDirDown');
+    code.xor_r(R.A);
+    sta(V.EV_MX);
+    ldA(1);
+    sta(V.EV_MY);
+    code.jp('ElevDirSet');
+    code.label('ElevDirLeft');
+    ldA(2);
+    sta(V.EV_MX);
+    code.xor_r(R.A);
+    sta(V.EV_MY);
+    code.label('ElevDirSet');
+
+    // Heading back runs both deltas the other way.
+    lda(V.EV_STEP);
+    code.and_r(R.A);
+    code.jp('ElevDeltasReady', 'nz');
+    lda(V.EV_MX);
+    code.and_r(R.A);
+    code.jp('ElevInvMy', 'z');
+    code.cp_n(1);
+    code.jp('ElevMxMinus', 'nz');
+    ldA(2);
+    sta(V.EV_MX);
+    code.jp('ElevInvMy');
+    code.label('ElevMxMinus');
+    ldA(1);
+    sta(V.EV_MX);
+    code.label('ElevInvMy');
+    lda(V.EV_MY);
+    code.and_r(R.A);
+    code.jp('ElevDeltasReady', 'z');
+    code.cp_n(1);
+    code.jp('ElevMyMinus', 'nz');
+    ldA(2);
+    sta(V.EV_MY);
+    code.jp('ElevDeltasReady');
+    code.label('ElevMyMinus');
+    ldA(1);
+    sta(V.EV_MY);
+    code.label('ElevDeltasReady');
+
+    // Target cell = current cell + delta.
+    lda(V.EV_X);
+    sta(V.EV_NX);
+    lda(V.EV_Y);
+    sta(V.EV_NY);
+    lda(V.EV_MX);
+    code.and_r(R.A);
+    code.jp('ElevNxDone', 'z');
+    code.cp_n(1);
+    code.jp('ElevNxMinus', 'nz');
+    lda(V.EV_X);
+    code.inc_a();
+    sta(V.EV_NX);
+    code.jp('ElevNxDone');
+    code.label('ElevNxMinus');
+    lda(V.EV_X);
+    code.dec_a();
+    sta(V.EV_NX);
+    code.label('ElevNxDone');
+    lda(V.EV_MY);
+    code.and_r(R.A);
+    code.jp('ElevNyDone', 'z');
+    code.cp_n(1);
+    code.jp('ElevNyMinus', 'nz');
+    lda(V.EV_Y);
+    code.inc_a();
+    sta(V.EV_NY);
+    code.jp('ElevNyDone');
+    code.label('ElevNyMinus');
+    lda(V.EV_Y);
+    code.dec_a();
+    sta(V.EV_NY);
+    code.label('ElevNyDone');
+
+    lda(V.EV_NX);
+    code.cp_n(GBM.Model.LEVEL_WIDTH);
+    code.jp('ElevBlocked', 'nc');
+    lda(V.EV_NY);
+    code.cp_n(GBM.Model.LEVEL_HEIGHT);
+    code.jp('ElevBlocked', 'nc');
+
+    // Is the hero standing on top of this elevator?
+    code.xor_r(R.A);
+    sta(V.EV_STAND);
+    lda(V.PLAYER_X);
+    code.ld_r_r(R.B, R.A);
+    lda(V.EV_X);
+    code.cp_r(R.B);
+    code.jp('ElevStandDone', 'nz');
+    lda(V.PLAYER_Y);
+    code.inc_a();
+    code.ld_r_r(R.B, R.A);
+    lda(V.EV_Y);
+    code.cp_r(R.B);
+    code.jp('ElevStandDone', 'nz');
+    ldA(1);
+    sta(V.EV_STAND);
+    code.label('ElevStandDone');
+
+    // Riding hero: work out their target cell and make sure it is free.
+    lda(V.EV_STAND);
+    code.and_r(R.A);
+    code.jp('ElevCheckTarget', 'z');
+    lda(V.PLAYER_X);
+    sta(V.EV_HX);
+    lda(V.PLAYER_Y);
+    sta(V.EV_HY);
+    lda(V.EV_MX);
+    code.and_r(R.A);
+    code.jp('ElevHxDone', 'z');
+    code.cp_n(1);
+    code.jp('ElevHxMinus', 'nz');
+    lda(V.PLAYER_X);
+    code.inc_a();
+    sta(V.EV_HX);
+    code.jp('ElevHxDone');
+    code.label('ElevHxMinus');
+    lda(V.PLAYER_X);
+    code.dec_a();
+    sta(V.EV_HX);
+    code.label('ElevHxDone');
+    lda(V.EV_MY);
+    code.and_r(R.A);
+    code.jp('ElevHyDone', 'z');
+    code.cp_n(1);
+    code.jp('ElevHyMinus', 'nz');
+    lda(V.PLAYER_Y);
+    code.inc_a();
+    sta(V.EV_HY);
+    code.jp('ElevHyDone');
+    code.label('ElevHyMinus');
+    lda(V.PLAYER_Y);
+    code.dec_a();
+    sta(V.EV_HY);
+    code.label('ElevHyDone');
+
+    lda(V.EV_HX);
+    code.cp_n(GBM.Model.LEVEL_WIDTH);
+    code.jp('ElevBlocked', 'nc');
+    lda(V.EV_HY);
+    code.cp_n(GBM.Model.LEVEL_HEIGHT);
+    code.jp('ElevBlocked', 'nc');
+
+    // The hero may step into the cell this elevator is just leaving.
+    lda(V.EV_HX);
+    code.ld_r_r(R.B, R.A);
+    lda(V.EV_X);
+    code.cp_r(R.B);
+    code.jp('ElevHeroSolid', 'nz');
+    lda(V.EV_HY);
+    code.ld_r_r(R.B, R.A);
+    lda(V.EV_Y);
+    code.cp_r(R.B);
+    code.jp('ElevCheckTarget', 'z');
+
+    code.label('ElevHeroSolid');
+    lda(V.EV_HY);
+    code.ld_r_r(R.B, R.A);
+    lda(V.EV_HX);
+    code.ld_r_r(R.C, R.A);
+    code.call('GetMapTile');
+    code.call('IsSolidCode');
+    code.jp('ElevBlocked', 'c');
+
+    // The cell the elevator moves into must be empty.
+    code.label('ElevCheckTarget');
+    lda(V.EV_NY);
+    code.ld_r_r(R.B, R.A);
+    lda(V.EV_NX);
+    code.ld_r_r(R.C, R.A);
+    code.call('GetMapTile');
+    code.and_r(R.A);
+    code.jp('ElevBlocked', 'nz');
+
+    // Move: clear the old cell, then place the elevator in the new cell.
+    lda(V.EV_Y);
+    code.ld_r_r(R.B, R.A);
+    lda(V.EV_X);
+    code.ld_r_r(R.C, R.A);
+    code.call('GetMapTile');
+    code.xor_r(R.A);
+    code.ld_hl_a();
+    code.call('ClearVramTile');
+
+    lda(V.EV_NY);
+    code.ld_r_r(R.B, R.A);
+    lda(V.EV_NX);
+    code.ld_r_r(R.C, R.A);
+    code.call('GetMapTile');
+    ldA(GBM.Model.ELEVATOR_SHADOW_CODE);
+    code.ld_hl_a();
+    ldA(GBM.Model.ELEVATOR_TILE);
+    code.call('SetVramTile');
+
+    // Store the new position.
+    lda(V.EV_NX);
+    elevSave(ELEV_DATA + 16);
+    lda(V.EV_NY);
+    elevSave(ELEV_DATA + 24);
+
+    // Advance the offset and flip the sign at either end of the run.
+    lda(V.EV_STEP);
+    code.and_r(R.A);
+    code.jp('ElevMoveBack', 'z');
+    lda(V.EV_OFF);
+    code.inc_a();
+    sta(V.EV_OFF);
+    elevSave(ELEV_DATA + 32);
+    lda(V.EV_OFF);
+    code.ld_r_r(R.B, R.A);
+    lda(V.EV_DIST);
+    code.cp_r(R.B);
+    code.jp('ElevSignZero', 'nz');
+    ldA(1);
+    code.jp('ElevStoreSign');
+    code.label('ElevSignZero');
+    code.xor_r(R.A);
+    code.jp('ElevStoreSign');
+    code.label('ElevMoveBack');
+    lda(V.EV_OFF);
+    code.dec_a();
+    sta(V.EV_OFF);
+    elevSave(ELEV_DATA + 32);
+    lda(V.EV_OFF);
+    code.and_r(R.A);
+    code.jp('ElevSignOne', 'nz');
+    code.xor_r(R.A);
+    code.jp('ElevStoreSign');
+    code.label('ElevSignOne');
+    ldA(1);
+    code.label('ElevStoreSign');
+    elevSave(ELEV_DATA + 40);
+
+    // Carry the hero along, then let the new tile trigger notes or hazards.
+    lda(V.EV_STAND);
+    code.and_r(R.A);
+    code.jp('ElevNextSlot', 'z');
+    lda(V.EV_HX);
+    sta(V.PLAYER_X);
+    lda(V.EV_HY);
+    sta(V.PLAYER_Y);
+    lda(V.PLAYER_Y);
+    code.ld_r_r(R.B, R.A);
+    lda(V.PLAYER_X);
+    code.ld_r_r(R.C, R.A);
+    code.call('TouchHeroTile');
+    code.ret('c');
+    code.jp('ElevNextSlot');
+
+    // Blocked: reverse only when there is room to travel the other way.
+    code.label('ElevBlocked');
+    lda(V.EV_STEP);
+    code.and_r(R.A);
+    code.jp('ElevBlockedBack', 'z');
+    lda(V.EV_OFF);
+    code.and_r(R.A);
+    code.jp('ElevNextSlot', 'z');
+    ldA(1);
+    code.jp('ElevSaveFlip');
+    code.label('ElevBlockedBack');
+    lda(V.EV_OFF);
+    code.ld_r_r(R.B, R.A);
+    lda(V.EV_DIST);
+    code.cp_r(R.B);
+    code.jp('ElevNextSlot', 'z');
+    code.xor_r(R.A);
+    code.label('ElevSaveFlip');
+    elevSave(ELEV_DATA + 40);
+
+    code.label('ElevNextSlot');
+    lda(V.EV_SLOT);
+    code.inc_a();
+    sta(V.EV_SLOT);
+    code.jp('ElevSlotLoop');
+
+    code.label('ElevAllDone');
+    code.and_r(R.A);
+    code.ret();
+
+    // ------------------------------------------------------------------
     // Sound: Game Boy APU.
     // ------------------------------------------------------------------
     code.label('SoundInit');
@@ -2048,10 +3042,10 @@
     code.ret();
 
     code.label('SoundStep');
-    // Advance the 16-step melody index.
+    // Advance the melody index through all TUNE_STEPS steps.
     lda(V.SND_STEP);
     code.inc_a();
-    code.and_n(0x0F);
+    code.and_n(GBM.Model.TUNE_STEPS - 1);
     sta(V.SND_STEP);
 
     // D = hold flag for this step (0 pluck, 1 held).
@@ -2221,6 +3215,8 @@
     put(rom, DATA.row2_win, model.row2Win);
     put(rom, DATA.row1_over, model.row1Over);
     put(rom, DATA.row2_over, model.row2Over);
+    put(rom, DATA.row3_over, model.row3Over);
+    put(rom, DATA.row4_over, model.row4Over);
     put(rom, DATA.controls_row, model.controlsRow);
     put(rom, DATA.bg_map, model.bgMap);
     put(rom, DATA.dma_routine, model.dmaRoutine);
@@ -2263,11 +3259,14 @@
 
   function patchVectors(rom, labels) {
     if (labels.VBlankISR == null) throw new Error('Cannot patch VBlank vector: label missing');
+    if (labels.STATISR == null) throw new Error('Cannot patch LCD STAT vector: label missing');
     rom[0x40] = 0xC3;
     rom[0x41] = labels.VBlankISR & 0xFF;
     rom[0x42] = (labels.VBlankISR >>> 8) & 0xFF;
+    rom[0x48] = 0xC3;
+    rom[0x49] = labels.STATISR & 0xFF;
+    rom[0x4A] = (labels.STATISR >>> 8) & 0xFF;
     // Unused interrupt vectors simply return.
-    rom[0x48] = 0xD9;
     rom[0x50] = 0xD9;
     rom[0x58] = 0xD9;
     rom[0x60] = 0xD9;

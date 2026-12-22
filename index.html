@@ -42,7 +42,7 @@
       <div class="hero-copy">
         <p class="eyebrow">POCKET CARTRIDGE STUDIO</p>
         <h1 id="heroTitle">Make a game.<br><span>Export a real ROM.</span></h1>
-        <p class="hero-text">Draw tiles and animated actors, paint a 17-level platformer, write a 16-step chiptune, and play your game right here. Then export a genuine 32 KB Game Boy ROM with the levels, music, sound effects and your art built in.</p>
+        <p class="hero-text">Draw tiles and animated actors, paint a 17-level platformer, write a 64-step chiptune, and play your game right here. Then export a genuine 32 KB Game Boy ROM with the levels, music, sound effects and your art built in.</p>
         <ul class="hero-points" aria-label="Features">
           <li><span aria-hidden="true">◆</span> Real .gb download</li>
           <li><span aria-hidden="true">◆</span> Browser play + sound</li>
@@ -128,9 +128,9 @@
               <p class="step-label">02 / LEVEL MAP</p>
               <h2>Build a level</h2>
             </div>
-            <span class="tag">20 × 14 tiles</span>
+            <span class="tag">40 × 14 tiles</span>
           </div>
-          <p class="field-help">Paint solid blocks, jump-through platforms, bouncy pads, ice, crumbling blocks, conveyor belts, notes, hazards, an exit, a game complete block, a start tile and six kinds of enemy: walkers and sprinters pace the floor, chasers and hunters home in on you, flyers and bouncers sweep the air — and every moving enemy bounces off solid blocks. <strong>Start</strong> is where the hero enters; reach the <strong>Exit</strong> to finish the level, or touch the <strong>Game complete</strong> block to end the game with a GAME COMPLETE screen. Ice slides you one extra tile when you let go, crumble blocks break underfoot, and belts carry you left or right while you stand still. Zoom in and use the scroll bars or Pan to work on a small area.</p>
+          <p class="field-help">Paint solid blocks, jump-through platforms, bouncy pads, ice, crumbling blocks, conveyor belts, notes, hazards, an exit, a game complete block, a start tile, elevator blocks that carry you up, down, left or right, animated spikes that pop up from the ground on a regular beat, and six kinds of enemy: walkers and sprinters pace the floor, chasers and hunters home in on you, flyers and bouncers sweep the air — and every moving enemy bounces off solid blocks. <strong>Start</strong> is where the hero enters; reach the <strong>Exit</strong> to finish the level, or touch the <strong>Game complete</strong> block to end the game with a GAME COMPLETE screen. Each level is 40 tiles wide — twice the 20-tile screen — and the view scrolls sideways to follow the hero once they pass the centre. Ice slides you one extra tile when you let go, crumble blocks break underfoot, and belts carry you left or right while you stand still. Zoom in and use the scroll bars or Pan to work on a small area.</p>
 
           <div class="level-tabs" id="levelTabs" role="tablist" aria-label="Choose a level"></div>
           <div class="zoom-row">
@@ -145,7 +145,7 @@
           </div>
           <div class="level-canvas-wrap">
             <div class="level-scroll" id="levelScroll">
-              <canvas id="levelCanvas" width="320" height="224" aria-label="Level map editor: 20 by 14 tiles"></canvas>
+              <canvas id="levelCanvas" width="640" height="224" aria-label="Level map editor: 40 by 14 tiles"></canvas>
             </div>
           </div>
 
@@ -158,6 +158,36 @@
               </span>
             </div>
             <div class="level-palette" id="levelPalette" role="group" aria-label="Choose a tile to paint"></div>
+          </div>
+
+          <div class="brush-block elevator-block">
+            <div class="block-label-row">
+              <span class="field-label">Elevator options</span>
+              <span class="bass-meta">1–8 tiles</span>
+            </div>
+            <p class="field-help">Choose a direction and how far an elevator travels, then paint with the Elevator brush. It moves back and forth, carries the hero standing on it and reverses when blocked. Up to 8 elevators move in the exported ROM; extra ones stay still.</p>
+            <fieldset class="option-group">
+              <legend>Direction</legend>
+              <div class="segmented elevator-seg" id="elevatorDirControl" role="group" aria-label="Elevator direction">
+                <button type="button" class="seg-btn active" data-elevdir="0" aria-pressed="true">Up</button>
+                <button type="button" class="seg-btn" data-elevdir="1" aria-pressed="false">Down</button>
+                <button type="button" class="seg-btn" data-elevdir="2" aria-pressed="false">Left</button>
+                <button type="button" class="seg-btn" data-elevdir="3" aria-pressed="false">Right</button>
+              </div>
+            </fieldset>
+            <fieldset class="option-group elevator-distance">
+              <legend>Distance (tiles)</legend>
+              <div class="segmented elevator-seg" id="elevatorDistControl" role="group" aria-label="Elevator travel distance in tiles">
+                <button type="button" class="seg-btn active" data-elevdist="1" aria-pressed="true">1</button>
+                <button type="button" class="seg-btn" data-elevdist="2" aria-pressed="false">2</button>
+                <button type="button" class="seg-btn" data-elevdist="3" aria-pressed="false">3</button>
+                <button type="button" class="seg-btn" data-elevdist="4" aria-pressed="false">4</button>
+                <button type="button" class="seg-btn" data-elevdist="5" aria-pressed="false">5</button>
+                <button type="button" class="seg-btn" data-elevdist="6" aria-pressed="false">6</button>
+                <button type="button" class="seg-btn" data-elevdist="7" aria-pressed="false">7</button>
+                <button type="button" class="seg-btn" data-elevdist="8" aria-pressed="false">8</button>
+              </div>
+            </fieldset>
           </div>
           <p class="level-status" id="levelStatus"></p>
         </div>
@@ -172,7 +202,7 @@
               <span aria-hidden="true">▶</span> Play tune
             </button>
           </div>
-          <p class="field-help">Pick a note and a length, then tap steps to paint a 16-step loop. Pluck is a short note; Held rings longer (marked with ~). It plays on pulse 1. The bass line below uses pulse 2: choose four low notes and the melody steps that trigger them.</p>
+          <p class="field-help">Pick a note and a length, then tap steps to paint a 64-step loop (four 16-step phrases). Pluck is a short note; Held rings longer (marked with ~). It plays on pulse 1. The bass line below uses pulse 2: choose four low notes and the melody steps that trigger them.</p>
 
           <div class="brush-block">
             <div class="block-label-row">
@@ -194,7 +224,7 @@
           </div>
 
           <div class="tune-grid-wrap">
-            <div class="tune-grid" id="tuneGrid" role="group" aria-label="16-step melody sequencer"></div>
+            <div class="tune-grid" id="tuneGrid" role="group" aria-label="64-step melody sequencer"></div>
           </div>
 
           <div class="bass-editor">
@@ -209,7 +239,7 @@
               <span class="field-label">Bass triggers</span>
               <button class="text-btn" id="bassClearBtn" type="button">Clear triggers</button>
             </div>
-            <div class="bass-grid" id="bassGrid" role="group" aria-label="16-step bass trigger pattern"></div>
+            <div class="bass-grid" id="bassGrid" role="group" aria-label="64-step bass trigger pattern"></div>
           </div>
 
           <div class="tempo-row">
@@ -373,11 +403,11 @@
           <p class="step-label">HOW IT WORKS</p>
           <h2>From pocket to player</h2>
           <ol class="help-steps">
-            <li><span>1</span><div><strong>Make it.</strong> Your title, 17 levels, animated art, pace and 16-step tune are saved into the project in this browser as you edit; download a backup or load a project file from the Save panel.</div></li>
+            <li><span>1</span><div><strong>Make it.</strong> Your title, 17 levels, animated art, pace and 64-step tune are saved into the project in this browser as you edit; download a backup or load a project file from the Save panel.</div></li>
             <li><span>2</span><div><strong>Hear it.</strong> The browser preview plays the same melody, bass line and blips through Web Audio while you jump through your levels.</div></li>
             <li><span>3</span><div><strong>Take it.</strong> Export a 32 KB ROM with a valid battery-backed header, your 17 levels, animated hero and enemies, interrupt-driven sound, sprites and the same game logic.</div></li>
           </ol>
-          <p class="field-help">In the game: left/right moves and A jumps. Collect notes for score, avoid hazards and enemies, and reach the exit to advance. Touch a Game complete block to end the game with GAME COMPLETE. Three hits and the game is over; clear all 17 levels to win. Your best score is saved in cartridge RAM and shown on the title and game-over screens.</p>
+          <p class="field-help">In the game: left/right moves and A jumps. Collect notes for score, avoid hazards and enemies, and reach the exit to advance. Elevator blocks carry you between their two stops and reverse when blocked; spike blocks pop up and drop back down on a regular beat, so time your run. Touch a Game complete block to end the game with GAME COMPLETE. Three hits and the game is over with a GAME OVER screen that stays up for 5 seconds before the title returns; clear all 17 levels to win. Your best score is saved in cartridge RAM and shown on the title and game-over screens.</p>
         </div>
       </section>
     </div>
