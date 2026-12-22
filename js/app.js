@@ -2388,7 +2388,7 @@
           if (touchHeroTile()) return;
         }
       } else if (below === 3) {
-        game.jumpLeft = model.jumpHeight; // bouncy block launches the hero
+        game.jumpLeft = model.bounceHeight; // bouncy block launches the hero three times higher
         game.vertDelay = 0;
       }
     }

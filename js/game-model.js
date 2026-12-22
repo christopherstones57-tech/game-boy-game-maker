@@ -59,6 +59,7 @@
   var JUMP_MIN = 1;
   var JUMP_MAX = 4;
   var DEFAULT_JUMP_HEIGHT = 2;
+  var BOUNCE_MULTIPLIER = 3; // bouncy blocks launch three times the jump height
 
   var LEVEL_COUNT = 17;
   var LEVEL_WIDTH = 40; // 40 tiles wide (two screens); the camera scrolls sideways
@@ -773,6 +774,7 @@
     if (!SPEEDS[speedKey]) speedKey = DEFAULT_SPEED;
     var speed = SPEEDS[speedKey];
     var jumpHeight = clampInt(raw.jumpHeight, JUMP_MIN, JUMP_MAX, DEFAULT_JUMP_HEIGHT);
+    var bounceHeight = jumpHeight * BOUNCE_MULTIPLIER;
     var theme = THEMES[themeKey];
 
     var bpm = clampInt(raw.bpm, 72, 180, 112);
@@ -885,6 +887,7 @@
       speedKey: speedKey,
       speed: speed,
       jumpHeight: jumpHeight,
+      bounceHeight: bounceHeight,
       bpm: bpm,
       tuneSteps: TUNE_STEPS,
       steps: steps,
@@ -961,6 +964,7 @@
     JUMP_MIN: JUMP_MIN,
     JUMP_MAX: JUMP_MAX,
     DEFAULT_JUMP_HEIGHT: DEFAULT_JUMP_HEIGHT,
+    BOUNCE_MULTIPLIER: BOUNCE_MULTIPLIER,
     DIFFICULTY: DIFFICULTY,
     THEMES: THEMES,
     LEVEL_COUNT: LEVEL_COUNT,

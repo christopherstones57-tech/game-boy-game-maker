@@ -769,7 +769,7 @@
     code.call('GetMapTile');
     code.cp_n(3);
     code.jp('VertDone', 'nz');
-    ldA(model.jumpHeight);
+    ldA(model.bounceHeight); // bouncy block launches the hero three times higher
     sta(V.JUMP_LEFT);
     code.xor_r(R.A);
     sta(V.VERT_DELAY);
