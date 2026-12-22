@@ -35,6 +35,7 @@
   var ENEMY_DATA = 0xC330;
   var ENEMY_SLOTS = 8;
   var ENEMY_RECORD = 5; // type, x, y, dir, timer
+  var CRUMBLE_FRAMES = 45; // frames a crumble block holds underfoot before breaking
   // Battery-backed cartridge save: magic, BCD hundreds/tens/ones, XOR checksum.
   var SRAM_BEST = 0xA000;
   var SRAM_MAGIC = 0xA5;
@@ -77,7 +78,8 @@
     ANIM_FRAME: 0xC020,
     SLIDE_DIR: 0xC021,       // 0 none, 1 right, 2 left
     BEST: 0xC022,            // BCD: hundreds, tens, ones (3 bytes)
-    MELODY_HOLD: 0xC025      // 1 while the current pulse 1 note is held
+    MELODY_HOLD: 0xC025,     // 1 while the current pulse 1 note is held
+    CRUMBLE_TIMER: 0xC026    // frames left before a crumble block breaks
   };
 
   function buildRom(options) {
@@ -298,7 +300,7 @@
       V.NOTE_Y, V.NOTE_Y + 1, V.NOTE_Y + 2,
       V.BASS_INDEX, V.LEVEL_INDEX, V.MOVE_DELAY, V.PLAYER_Y,
       V.START_X, V.START_Y, V.JUMP_LEFT, V.VERT_DELAY,
-      V.PREV_JUMP, V.ANIM_TICK, V.ANIM_FRAME, V.SLIDE_DIR, V.MELODY_HOLD
+      V.PREV_JUMP, V.ANIM_TICK, V.ANIM_FRAME, V.SLIDE_DIR, V.MELODY_HOLD, V.CRUMBLE_TIMER
     ].forEach(function (addr) { sta(addr); });
 
     ldA(3);
@@ -434,6 +436,7 @@
     sta(V.ANIM_FRAME);
     sta(V.SLIDE_DIR);
     sta(V.MELODY_HOLD);
+    sta(V.CRUMBLE_TIMER);
     ldA(3);
     sta(V.LIVES);
     ldA(0xFF);
@@ -476,6 +479,7 @@
     code.xor_r(R.A);
     sta(V.VERT_DELAY);
     sta(V.SLIDE_DIR);
+    sta(V.CRUMBLE_TIMER);
     code.label('JumpEdgeHandled');
     ldA(1);
     sta(V.PREV_JUMP);
@@ -747,6 +751,7 @@
     sta(V.MOVE_DELAY);
     sta(V.PREV_JUMP);
     sta(V.SLIDE_DIR);
+    sta(V.CRUMBLE_TIMER);
     code.ret();
 
     // ------------------------------------------------------------------
@@ -767,21 +772,38 @@
     code.xor_r(R.A);
     code.ret();
 
-    // Crumble blocks (12) break when the hero stands on them.
+    // Crumble blocks (12) hold for a moment after the hero stands on them, then break.
     code.label('CheckCrumbleBelow');
     lda(V.PLAYER_Y);
     code.inc_a();
     code.cp_n(GBM.Model.LEVEL_HEIGHT);
-    code.ret('nc');
+    code.jp('CrumbleReset', 'nc');
     code.ld_b_a();
     lda(V.PLAYER_X);
     code.ld_c_a();
     code.call('GetMapTile');
     code.cp_n(12);
+    code.jp('CrumbleReset', 'nz');
+    lda(V.CRUMBLE_TIMER);
+    code.and_r(R.A);
+    code.jp('CrumbleStart', 'z');
+    code.dec_a();
+    sta(V.CRUMBLE_TIMER);
     code.ret('nz');
+    // HL still points at the shadow cell from GetMapTile.
     code.xor_r(R.A);
     code.ld_hl_a();
     code.call('ClearVramTile');
+    code.ret();
+
+    code.label('CrumbleStart');
+    ldA(CRUMBLE_FRAMES);
+    sta(V.CRUMBLE_TIMER);
+    code.ret();
+
+    code.label('CrumbleReset');
+    code.xor_r(R.A);
+    sta(V.CRUMBLE_TIMER);
     code.ret();
 
     code.label('IsSupportBelow');
@@ -1373,6 +1395,7 @@
     sta(V.VERT_DELAY);
     sta(V.PREV_JUMP);
     sta(V.SLIDE_DIR);
+    sta(V.CRUMBLE_TIMER);
 
     // Load up to 8 enemy records for this level.
     lda(V.LEVEL_INDEX);

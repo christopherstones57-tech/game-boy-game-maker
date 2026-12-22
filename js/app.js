@@ -444,7 +444,8 @@
       enemies: [],
       animTick: 0,
       animFrame: 0,
-      slideDir: 0
+      slideDir: 0,
+      crumbleTimer: 0
     };
 
     cacheDom();
@@ -1801,6 +1802,7 @@
 
   var ICE_CODE = 11;
   var CRUMBLE_CODE = 12;
+  var CRUMBLE_FRAMES = 45; // frames a crumble block holds underfoot before breaking
   var BELT_RIGHT_CODE = 13;
   var BELT_LEFT_CODE = 14;
   var COMPLETE_CODE = 15;
@@ -1861,6 +1863,7 @@
     game.jumpQueued = false;
     game.animTick = 0;
     game.slideDir = 0;
+    game.crumbleTimer = 0;
     bgDirty = true;
   }
 
@@ -1886,6 +1889,7 @@
     game.map = null;
     game.enemies = [];
     game.slideDir = 0;
+    game.crumbleTimer = 0;
     game.animTick = 0;
     game.animFrame = 0;
     bgDirty = true;
@@ -1952,6 +1956,7 @@
     game.prevJump = keys.jump;
     game.jumpQueued = false;
     game.slideDir = 0;
+    game.crumbleTimer = 0;
   }
 
   function touchHeroTile() {
@@ -2089,6 +2094,7 @@
       game.jumpLeft = model.jumpHeight;
       game.vertDelay = 0;
       game.slideDir = 0;
+      game.crumbleTimer = 0;
     }
     game.prevJump = !!keys.jump;
     game.prevUp = !!keys.up;
@@ -2153,9 +2159,18 @@
     } else {
       var below = mapCodeAt(game.heroX, game.heroY + 1);
       if (below === CRUMBLE_CODE) {
-        game.map[game.heroY + 1][game.heroX] = 0; // crumble block breaks underfoot
-        below = 0;
-        bgDirty = true;
+        if (game.crumbleTimer <= 0) {
+          game.crumbleTimer = CRUMBLE_FRAMES; // stand on it a moment before it gives way
+        } else {
+          game.crumbleTimer--;
+          if (game.crumbleTimer <= 0) {
+            game.map[game.heroY + 1][game.heroX] = 0; // crumble block breaks underfoot
+            below = 0;
+            bgDirty = true;
+          }
+        }
+      } else {
+        game.crumbleTimer = 0;
       }
       if (!isSupportTile(below)) {
         if (game.heroY < GBM.Model.LEVEL_HEIGHT - 1) {
