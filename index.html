@@ -130,7 +130,7 @@
             </div>
             <span class="tag">40 × 14 tiles</span>
           </div>
-          <p class="field-help">Paint solid blocks, jump-through platforms, bouncy pads, ice, crumbling blocks, conveyor belts, notes, hazards, an exit, a game complete block, a start tile, elevator blocks that carry you up, down, left or right, animated spikes that pop up from the ground on a regular beat, and six kinds of enemy: walkers and sprinters pace the floor, chasers and hunters home in on you, flyers and bouncers sweep the air — and every moving enemy bounces off solid blocks. <strong>Start</strong> is where the hero enters; reach the <strong>Exit</strong> to finish the level, or touch the <strong>Game complete</strong> block to end the game with a GAME COMPLETE screen. Each level is 40 tiles wide — twice the 20-tile screen — and the view scrolls sideways to follow the hero once they pass the centre. Ice slides you one extra tile when you let go, crumble blocks break underfoot, and belts carry you left or right while you stand still. Zoom in and use the scroll bars or Pan to work on a small area.</p>
+          <p class="field-help">Paint solid blocks, jump-through platforms, bouncy pads, ice, crumbling blocks, conveyor belts, notes, hazards, an exit, a game complete block, a start tile, elevator blocks that carry you up, down, left or right, animated spikes that pop up from the ground on a regular beat, three 16×16 background blocks (a house, a tree and a rock the hero runs freely in front of), and six kinds of enemy: walkers and sprinters pace the floor, chasers and hunters home in on you, flyers and bouncers sweep the air — and every moving enemy bounces off solid blocks. <strong>Start</strong> is where the hero enters; reach the <strong>Exit</strong> to finish the level, or touch the <strong>Game complete</strong> block to end the game with a GAME COMPLETE screen. Each level is 40 tiles wide — twice the 20-tile screen — and the view scrolls sideways to follow the hero once they pass the centre. Ice slides you one extra tile when you let go, crumble blocks break underfoot, and belts carry you left or right while you stand still. Zoom in and use the scroll bars or Pan to work on a small area.</p>
 
           <div class="level-tabs" id="levelTabs" role="tablist" aria-label="Choose a level"></div>
           <div class="zoom-row">
@@ -262,7 +262,7 @@
             </div>
             <button class="text-btn" id="resetArtBtn" type="button">Reset art</button>
           </div>
-          <p class="field-help">Choose a hero frame, an enemy frame or a world block, then paint its 8×8 pixels. The hero, the shared enemy, bouncer, sprinter and hunter each have two animation frames; block tiles become the level map graphics. <strong>Erase selected art</strong> clears whichever frame or tile is chosen, and <strong>Fill selected art</strong> fills it with the primary ink.</p>
+          <p class="field-help">Choose a hero frame, an enemy frame, a world block or a 16×16 background block, then paint its pixels. The hero, the shared enemy, bouncer, sprinter and hunter each have two animation frames; block tiles become the level map graphics. The background house, tree and rock are 16×16 scenery the hero and enemies pass freely in front of. <strong>Erase selected art</strong> clears whichever frame or tile is chosen, and <strong>Fill selected art</strong> fills it with the primary ink.</p>
 
           <label class="field-label" for="artAsset">Editing</label>
           <select id="artAsset" class="art-select" aria-describedby="artHelp"></select>
@@ -281,8 +281,8 @@
               <i class="sw sw0"></i><i class="sw sw1"></i><i class="sw sw2"></i><i class="sw sw3"></i>
             </span>
           </div>
-          <div class="pixel-grid art-grid" id="artGrid" role="group" aria-label="8 by 8 tile graphics editor"></div>
-          <p class="field-help" id="artHelp">Tip: tap a pixel repeatedly to cycle its ink. The preview updates instantly.</p>
+          <div class="pixel-grid art-grid" id="artGrid" role="group" aria-label="Tile graphics editor"></div>
+          <p class="field-help" id="artHelp">Tip: tap a pixel repeatedly to cycle its ink. Background blocks are 16×16: paint them in the level editor and the hero runs in front of them.</p>
         </div>
       </section>
 

@@ -85,6 +85,25 @@
   var SPIKE_PERIOD = 120; // frames in one down + up cycle
   var SPIKE_UP_AT = 60; // frame in the cycle when the spikes pop up
 
+  // Three 16x16 background blocks (2x2 tiles each) that the hero and enemies
+  // pass freely in front of. Codes 52..63 hold the four quadrant tiles.
+  var BG_BLOCK_CODE_BASE = SPIKE_CODE + 1; // 52
+  var BG_BLOCK_COUNT = 3;
+  var BG_TILE_COUNT = BG_BLOCK_COUNT * 4;
+
+  function bgBlockCode(block, quadrant) {
+    return BG_BLOCK_CODE_BASE + block * 4 + quadrant;
+  }
+
+  function isBgBlockCode(code) {
+    return code >= BG_BLOCK_CODE_BASE && code < BG_BLOCK_CODE_BASE + BG_TILE_COUNT;
+  }
+
+  function bgBlockIndexForBrush(code) {
+    if (!isBgBlockCode(code) || (code - BG_BLOCK_CODE_BASE) % 4 !== 0) return -1;
+    return (code - BG_BLOCK_CODE_BASE) / 4;
+  }
+
   function elevatorCode(dir, dist) {
     var d = clampInt(dir, 0, ELEVATOR_DIRS.length - 1, 0);
     var n = clampInt(dist, 1, ELEVATOR_DIST_MAX, 1);
@@ -117,7 +136,7 @@
   // 6 exit, 7 start, 8 walker, 9 flyer, 10 chaser,
   // 11 ice, 12 crumble, 13 belt right, 14 belt left, 15 game complete,
   // 16 bouncer, 17 sprinter, 18 hunter, 19..50 elevators (dir + distance),
-  // 51 animated spikes.
+  // 51 animated spikes, 52..63 three 16x16 background blocks (2x2 tiles each).
   var LEVEL_BRUSHES = [
     { code: 0, label: 'Empty' },
     { code: 1, label: 'Solid' },
@@ -138,7 +157,10 @@
     { code: 14, label: 'Belt left' },
     { code: 15, label: 'Game complete' },
     { code: ELEVATOR_CODE_BASE, label: 'Elevator' },
-    { code: SPIKE_CODE, label: 'Spikes' }
+    { code: SPIKE_CODE, label: 'Spikes' },
+    { code: BG_BLOCK_CODE_BASE, label: 'Back house' },
+    { code: BG_BLOCK_CODE_BASE + 4, label: 'Back tree' },
+    { code: BG_BLOCK_CODE_BASE + 8, label: 'Back rock' }
   );
 
   function enemyBrushForCode(code) {
@@ -168,11 +190,15 @@
   var SPIKE_TILE = LEVEL_TILE_BASE + 13; // 73
   var WORLD_TILE_COUNT = 14; // solid, platform, bouncy, note, hazard, exit, ice, crumble, belt right, belt left, game complete, elevator, spikes down, spikes up
   var ACTOR_TILE_COUNT = 10; // hero A/B, shared enemy A/B, bouncer A/B, sprinter A/B, hunter A/B
+  var BG_TILE_BASE = LEVEL_TILE_BASE + WORLD_TILE_COUNT + ACTOR_TILE_COUNT; // 84..95
   var LEVEL_BG_TILES = [0, 60, 61, 62, 63, 64, 65, 0, 0, 0, 0, 66, 67, 68, 69, 70, 0, 0, 0];
   for (var levelTileCode = ELEVATOR_CODE_BASE; levelTileCode < SPIKE_CODE; levelTileCode++) {
     LEVEL_BG_TILES[levelTileCode] = ELEVATOR_TILE;
   }
   LEVEL_BG_TILES[SPIKE_CODE] = SPIKE_TILE;
+  for (var bgCode = BG_BLOCK_CODE_BASE; bgCode < BG_BLOCK_CODE_BASE + BG_TILE_COUNT; bgCode++) {
+    LEVEL_BG_TILES[bgCode] = BG_TILE_BASE + (bgCode - BG_BLOCK_CODE_BASE);
+  }
 
   var THEMES = {
     midnight: {
@@ -244,10 +270,14 @@
   }
 
   function cloneGrid(grid) {
+    return cloneGridSize(grid, 8);
+  }
+
+  function cloneGridSize(grid, size) {
     var out = [];
-    for (var y = 0; y < 8; y++) {
+    for (var y = 0; y < size; y++) {
       var row = [];
-      for (var x = 0; x < 8; x++) {
+      for (var x = 0; x < size; x++) {
         var v = grid && grid[y] && grid[y][x] ? Number(grid[y][x]) : 0;
         row.push((v >= 0 && v <= 3) ? (v | 0) : 0);
       }
@@ -301,6 +331,11 @@
     function set(x, y, code) {
       if (x >= 0 && x < LEVEL_WIDTH && y >= 0 && y < LEVEL_HEIGHT) level[y][x] = code;
     }
+    function setBgBlock(x, y, block) {
+      for (var by = 0; by < 2; by++) {
+        for (var bx = 0; bx < 2; bx++) set(x + bx, y + by, bgBlockCode(block, by * 2 + bx));
+      }
+    }
 
     // Ground across the whole 40-tile width.
     for (var gx = 0; gx < LEVEL_WIDTH; gx++) set(gx, 13, 1);
@@ -334,6 +369,9 @@
     if (index === 0) {
       set(12, 12, 8); // walker on the ground
       set(28, 12, 8); // walker in the right half
+      setBgBlock(10, 11, 0); // background house: the hero runs in front
+      setBgBlock(20, 11, 1); // background tree
+      setBgBlock(30, 11, 2); // background rock
     } else if (index === 1) {
       set(9, 12, 5); // hazard
       set(10, 4, 9); // flyer
@@ -449,6 +487,69 @@
       }
     }
     return { x: 1, y: 12 };
+  }
+
+  function defaultBgHouseGrid() {
+    return [
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 1, 1, 2, 2, 2, 2, 1, 1, 0, 0, 0, 0],
+      [0, 0, 0, 1, 1, 2, 2, 2, 2, 2, 2, 1, 1, 0, 0, 0],
+      [0, 0, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 0, 0],
+      [0, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 0],
+      [0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0],
+      [0, 0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
+      [0, 0, 1, 2, 3, 3, 2, 2, 2, 2, 3, 3, 2, 1, 0, 0],
+      [0, 0, 1, 2, 3, 3, 2, 2, 2, 2, 3, 3, 2, 1, 0, 0],
+      [0, 0, 1, 2, 2, 2, 2, 3, 3, 2, 2, 2, 2, 1, 0, 0],
+      [0, 0, 1, 2, 2, 2, 2, 3, 3, 2, 2, 2, 2, 1, 0, 0],
+      [0, 0, 1, 2, 2, 2, 2, 3, 3, 2, 2, 2, 2, 1, 0, 0],
+      [0, 0, 1, 1, 1, 1, 1, 3, 3, 1, 1, 1, 1, 1, 0, 0]
+    ];
+  }
+
+  function defaultBgTreeGrid() {
+    return [
+      [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 1, 1, 2, 2, 2, 2, 1, 1, 0, 0, 0, 0],
+      [0, 0, 0, 1, 1, 2, 2, 3, 3, 2, 2, 1, 1, 0, 0, 0],
+      [0, 0, 1, 1, 2, 2, 2, 3, 3, 2, 2, 2, 1, 1, 0, 0],
+      [0, 0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
+      [0, 1, 1, 2, 2, 3, 2, 2, 2, 2, 3, 2, 2, 1, 1, 0],
+      [0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0],
+      [0, 0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
+      [0, 0, 0, 1, 1, 2, 2, 2, 2, 2, 2, 1, 1, 0, 0, 0],
+      [0, 0, 0, 0, 0, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 1, 3, 3, 1, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 1, 3, 3, 1, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 1, 3, 3, 1, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 1, 3, 3, 1, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 1, 1, 3, 3, 1, 1, 0, 0, 0, 0, 0]
+    ];
+  }
+
+  function defaultBgRockGrid() {
+    return [
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 1, 1, 2, 2, 2, 2, 1, 1, 0, 0, 0, 0],
+      [0, 0, 0, 1, 1, 2, 2, 2, 3, 2, 2, 1, 1, 0, 0, 0],
+      [0, 0, 1, 1, 2, 2, 3, 3, 3, 2, 2, 2, 1, 1, 0, 0],
+      [0, 0, 1, 2, 2, 2, 3, 3, 2, 2, 2, 2, 2, 1, 0, 0],
+      [0, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 0, 0],
+      [0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
+      [0, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 0, 0],
+      [0, 0, 1, 1, 2, 2, 2, 2, 2, 2, 2, 1, 1, 0, 0, 0],
+      [0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0]
+    ];
   }
 
   function defaultArt() {
@@ -674,7 +775,10 @@
         [3, 2, 3, 2, 3, 2, 3, 2],
         [3, 2, 3, 2, 3, 2, 3, 2],
         [2, 2, 2, 2, 2, 2, 2, 2]
-      ]
+      ],
+      bgHouse: defaultBgHouseGrid(),
+      bgTree: defaultBgTreeGrid(),
+      bgRock: defaultBgRockGrid()
     };
   }
 
@@ -685,6 +789,11 @@
     for (var i = 0; i < names.length; i++) {
       var name = names[i];
       out[name] = rawArt && rawArt[name] ? cloneGrid(rawArt[name]) : def[name];
+    }
+    var bgNames = ['bgHouse', 'bgTree', 'bgRock'];
+    for (var b = 0; b < bgNames.length; b++) {
+      var bgName = bgNames[b];
+      out[bgName] = rawArt && rawArt[bgName] ? cloneGridSize(rawArt[bgName], 16) : def[bgName];
     }
     return out;
   }
@@ -718,6 +827,30 @@
     var out = new Uint8Array(ACTOR_TILE_COUNT * 16);
     for (var i = 0; i < names.length; i++) {
       out.set(font.pixelGridToTileBytes(art[names[i]]), i * 16);
+    }
+    return out;
+  }
+
+  function makeBgTiles(art) {
+    var font = GBM.font;
+    var names = ['bgHouse', 'bgTree', 'bgRock'];
+    var out = new Uint8Array(BG_TILE_COUNT * 16);
+    for (var b = 0; b < names.length; b++) {
+      var grid = art[names[b]];
+      for (var q = 0; q < 4; q++) {
+        var qx = (q & 1) * 8;
+        var qy = (q >> 1) * 8;
+        var sub = [];
+        for (var y = 0; y < 8; y++) {
+          var row = [];
+          for (var x = 0; x < 8; x++) {
+            var line = grid[qy + y];
+            row.push(line && line[qx + x] ? line[qx + x] | 0 : 0);
+          }
+          sub.push(row);
+        }
+        out.set(font.pixelGridToTileBytes(invertGrid(sub)), (b * 4 + q) * 16);
+      }
     }
     return out;
   }
@@ -846,6 +979,7 @@
 
     var worldTiles = makeWorldTiles(art);
     var actorTiles = makeActorTiles(art);
+    var bgTiles = makeBgTiles(art);
 
     // The font occupies tiles 1..59. Font tiles start at VRAM 0x8010 (tile 1).
     var fontTiles = new Uint8Array(font.TILE_COUNT * 16);
@@ -910,6 +1044,7 @@
       levelEnemies: levelEnemies,
       worldTiles: worldTiles,
       actorTiles: actorTiles,
+      bgTiles: bgTiles,
       levelTiles: worldTiles,
       playerTileBytes: font.pixelGridToTileBytes(art.hero0),
       noteTileBytes: font.pixelGridToTileBytes(art.note),
@@ -988,6 +1123,13 @@
     enemyBrushForCode: enemyBrushForCode,
     enemyBrushForType: enemyBrushForType,
     enemyTypeForCode: enemyTypeForCode,
+    BG_BLOCK_CODE_BASE: BG_BLOCK_CODE_BASE,
+    BG_BLOCK_COUNT: BG_BLOCK_COUNT,
+    BG_TILE_BASE: BG_TILE_BASE,
+    BG_TILE_COUNT: BG_TILE_COUNT,
+    bgBlockCode: bgBlockCode,
+    bgBlockIndexForBrush: bgBlockIndexForBrush,
+    isBgBlockCode: isBgBlockCode,
     LEVEL_BG_TILES: LEVEL_BG_TILES,
     LEVEL_TILE_BASE: LEVEL_TILE_BASE,
     ELEVATOR_TILE: ELEVATOR_TILE,

@@ -59,7 +59,10 @@
     { key: 'complete', label: 'Game complete', block: true },
     { key: 'elevator', label: 'Elevator block', block: true },
     { key: 'spikesDown', label: 'Spikes retracted', block: true },
-    { key: 'spikesUp', label: 'Spikes raised', block: true }
+    { key: 'spikesUp', label: 'Spikes raised', block: true },
+    { key: 'bgHouse', label: 'Background house (16×16)', size: 16, background: true },
+    { key: 'bgTree', label: 'Background tree (16×16)', size: 16, background: true },
+    { key: 'bgRock', label: 'Background rock (16×16)', size: 16, background: true }
   ];
   var bgCanvas = null;
   var bgCtx = null;
@@ -294,6 +297,7 @@
     renderTuneGrid();
     renderBassEditor();
     if (dom.artAsset) dom.artAsset.value = state.artAsset;
+    buildArtCells();
     renderArtGrid();
     renderLevelTabs();
     renderLevelPalette();
@@ -1141,12 +1145,17 @@
     var ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
     var base = GBM.Model.LEVEL_TILE_BASE;
+    var data = model.worldTiles;
     var offset = (tileIndex - base) * 16;
-    if (offset >= 0 && offset + 16 <= model.worldTiles.length) {
+    if (tileIndex >= GBM.Model.BG_TILE_BASE) {
+      data = model.bgTiles;
+      offset = (tileIndex - GBM.Model.BG_TILE_BASE) * 16;
+    }
+    if (data && offset >= 0 && offset + 16 <= data.length) {
       var shades = model.theme.bgShades;
       for (var y = 0; y < 8; y++) {
-        var lo = model.worldTiles[offset + y * 2];
-        var hi = model.worldTiles[offset + y * 2 + 1];
+        var lo = data[offset + y * 2];
+        var hi = data[offset + y * 2 + 1];
         for (var x = 0; x < 8; x++) {
           var bit = 1 << (7 - x);
           var value = (lo & bit ? 1 : 0) | (hi & bit ? 2 : 0);
@@ -1260,6 +1269,9 @@
     var chips = ['·', '■', '▬', '▲', '★', '!', '→', 'P', 'W', 'F', 'C', '◇', '✕', '»', '«', '✓', 'B', 'S', 'H'];
     chips[GBM.Model.ELEVATOR_CODE_BASE] = '⇅';
     chips[GBM.Model.SPIKE_CODE] = 'X';
+    chips[GBM.Model.BG_BLOCK_CODE_BASE] = 'H';
+    chips[GBM.Model.BG_BLOCK_CODE_BASE + 4] = 'T';
+    chips[GBM.Model.BG_BLOCK_CODE_BASE + 8] = 'R';
     for (var b = 0; b < brushes.length; b++) {
       var brush = brushes[b];
       var btn = document.createElement('button');
@@ -1373,6 +1385,26 @@
     if (col < 0 || col >= GBM.Model.LEVEL_WIDTH || row < 0 || row >= GBM.Model.LEVEL_HEIGHT) return;
     var level = state.levels[state.levelIndex];
     if (!level) return;
+    var bgBlock = GBM.Model.bgBlockIndexForBrush(state.levelBrush);
+    if (bgBlock >= 0) {
+      var baseCol = Math.min(col, GBM.Model.LEVEL_WIDTH - 2);
+      var baseRow = Math.min(row, GBM.Model.LEVEL_HEIGHT - 2);
+      var bgCode = GBM.Model.bgBlockCode(bgBlock, 0);
+      var changed = false;
+      for (var by = 0; by < 2; by++) {
+        for (var bx = 0; bx < 2; bx++) {
+          if (level[baseRow + by][baseCol + bx] !== bgCode + by * 2 + bx) changed = true;
+        }
+      }
+      if (!changed) return;
+      for (var py = 0; py < 2; py++) {
+        for (var px = 0; px < 2; px++) {
+          level[baseRow + py][baseCol + px] = bgCode + py * 2 + px;
+        }
+      }
+      refreshModel();
+      return;
+    }
     var code = state.levelBrush;
     if (GBM.Model.isElevatorCode(code)) {
       code = GBM.Model.elevatorCode(state.elevatorDir, state.elevatorDist);
@@ -1443,6 +1475,7 @@
         else if (code >= 11 && code <= 15) drawLevelTile(ctx, code + 55, x, y);
         else if (GBM.Model.isElevatorCode(code)) drawLevelTile(ctx, GBM.Model.ELEVATOR_TILE, x, y);
         else if (code === GBM.Model.SPIKE_CODE) drawLevelTile(ctx, GBM.Model.SPIKE_TILE, x, y);
+        else if (GBM.Model.isBgBlockCode(code)) drawLevelTile(ctx, GBM.Model.LEVEL_BG_TILES[code], x, y);
         else if (code === 7) drawStartCell(ctx, x * 16, y * 16);
         else if (enemyBrush) {
           drawEnemyCell(ctx, x * 16, y * 16, enemyBrush.letter, model.art[enemyBrush.frames[0]]);
@@ -1517,19 +1550,12 @@
     }
     dom.artAsset.value = state.artAsset;
 
-    dom.artGrid.textContent = '';
-    artCells = [];
-    for (var p = 0; p < 64; p++) {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'pixel-cell';
-      btn.dataset.index = String(p);
-      dom.artGrid.appendChild(btn);
-      artCells.push(btn);
-    }
+    buildArtCells();
 
     dom.artAsset.addEventListener('change', function () {
       state.artAsset = dom.artAsset.value;
+      if (!currentArtGrid()) state.artAsset = 'hero0';
+      buildArtCells();
       renderArtGrid();
       scheduleProjectSave();
     });
@@ -1541,14 +1567,37 @@
       var index = Number(cell.dataset.index);
       var grid = currentArtGrid();
       if (!grid) return;
-      var row = Math.floor(index / 8);
-      var col = index % 8;
+      var size = grid.length;
+      var row = Math.floor(index / size);
+      var col = index % size;
+      if (!grid[row]) return;
       grid[row][col] = (grid[row][col] + 1) & 3;
-      updateArtCell(cell, grid[row][col], index);
+      updateArtCell(cell, grid[row][col], index, size);
       refreshModel();
     });
 
     renderArtGrid();
+  }
+
+  function buildArtCells() {
+    var size = currentArtSize();
+    dom.artGrid.textContent = '';
+    artCells = [];
+    dom.artGrid.classList.toggle('grid-16', size === 16);
+    dom.artGrid.setAttribute('aria-label', size + ' by ' + size + ' tile graphics editor');
+    for (var p = 0; p < size * size; p++) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pixel-cell';
+      btn.dataset.index = String(p);
+      dom.artGrid.appendChild(btn);
+      artCells.push(btn);
+    }
+  }
+
+  function currentArtSize() {
+    var grid = currentArtGrid();
+    return grid ? grid.length : 8;
   }
 
   function currentArtGrid() {
@@ -1562,9 +1611,10 @@
     return 'Tile';
   }
 
-  function updateArtCell(cell, value, index) {
-    var row = Math.floor(index / 8) + 1;
-    var col = index % 8 + 1;
+  function updateArtCell(cell, value, index, size) {
+    var dim = size || 8;
+    var row = Math.floor(index / dim) + 1;
+    var col = index % dim + 1;
     var names = ['transparent', 'primary ink', 'mid ink', 'detail ink'];
     cell.dataset.ink = String(value);
     cell.setAttribute('aria-label', 'Pixel row ' + row + ', column ' + col + ': ' + names[value]);
@@ -1574,11 +1624,13 @@
     var grid = currentArtGrid();
     if (!grid) return;
     dom.artKindLabel.textContent = artAssetLabel(state.artAsset);
-    for (var i = 0; i < 64; i++) {
-      if (!artCells[i]) continue;
-      var row = Math.floor(i / 8);
-      var col = i % 8;
-      updateArtCell(artCells[i], grid[row][col], i);
+    var size = grid.length;
+    for (var row = 0; row < size; row++) {
+      for (var col = 0; col < size; col++) {
+        var index = row * size + col;
+        if (!artCells[index]) continue;
+        updateArtCell(artCells[index], grid[row][col], index, size);
+      }
     }
   }
 
@@ -1586,8 +1638,8 @@
   function fillSelectedArt(ink, message) {
     var grid = currentArtGrid();
     if (!grid) return;
-    for (var y = 0; y < 8; y++) {
-      for (var x = 0; x < 8; x++) grid[y][x] = ink;
+    for (var y = 0; y < grid.length; y++) {
+      for (var x = 0; x < grid[y].length; x++) grid[y][x] = ink;
     }
     renderArtGrid();
     refreshModel();
@@ -1936,7 +1988,8 @@
             x: ex,
             y: ey,
             offset: 0,
-            sign: 0
+            sign: 0,
+            under: 0
           });
           game.map[ey][ex] = GBM.Model.ELEVATOR_SHADOW_CODE;
         }
@@ -2226,6 +2279,7 @@
       var blocked = false;
       if (nx < 0 || nx >= GBM.Model.LEVEL_WIDTH || ny < 0 || ny >= GBM.Model.LEVEL_HEIGHT) blocked = true;
       var standing = game.heroX === lift.x && game.heroY + 1 === lift.y;
+      var targetCode = mapCodeAt(nx, ny);
       var hx = 0;
       var hy = 0;
       if (!blocked && standing) {
@@ -2238,13 +2292,15 @@
           if (isSolidTile(mapCodeAt(hx, hy))) blocked = true;
         }
       }
-      if (!blocked && mapCodeAt(nx, ny) !== 0) blocked = true;
+      if (!blocked && !standing && nx === game.heroX && ny === game.heroY) blocked = true;
+      if (!blocked && targetCode !== 0 && !GBM.Model.isBgBlockCode(targetCode)) blocked = true;
       if (blocked) {
         if (stepOut && lift.offset > 0) lift.sign = 1;
         else if (!stepOut && lift.offset < lift.dist) lift.sign = 0;
         continue;
       }
-      game.map[lift.y][lift.x] = 0;
+      game.map[lift.y][lift.x] = lift.under | 0;
+      lift.under = targetCode | 0;
       game.map[ny][nx] = GBM.Model.ELEVATOR_SHADOW_CODE;
       lift.x = nx;
       lift.y = ny;

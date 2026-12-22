@@ -27,6 +27,7 @@
     row2_win: 0x69D8,
     world_tiles: 0x69EC,
     actor_tiles: 0x6ACC,
+    bg_tiles: 0x6B6C,
     level_maps: 0x3600,
     level_starts: 0x5B30,
     level_enemies: 0x5B52
@@ -41,9 +42,10 @@
   var CRUMBLE_FRAMES = 45; // frames a crumble block holds underfoot before breaking
   var ELEV_DATA = 0xC480; // 8 elevator slots in parallel arrays (dir, dist, x, y, offset, sign)
   var ELEV_SLOTS = 8;
-  // VRAM addresses for the new world tiles (14 world tiles at 0x83C0, actors at 0x84A0).
+  // VRAM addresses for the new world tiles (14 world tiles at 0x83C0, actors at 0x84A0, background blocks at 0x8540).
   var WORLD_TILE_VRAM = 0x83C0;
   var ACTOR_TILE_VRAM = 0x8000 + (GBM.Model.LEVEL_TILE_BASE + GBM.Model.WORLD_TILE_COUNT) * 16;
+  var BG_TILE_VRAM = 0x8000 + GBM.Model.BG_TILE_BASE * 16;
   var SPIKE_VRAM_ADDR = 0x8000 + GBM.Model.SPIKE_TILE * 16;
   var SPIKE_DOWN_OFFSET = (GBM.Model.SPIKE_DOWN_TILE - GBM.Model.LEVEL_TILE_BASE) * 16;
   var SPIKE_UP_OFFSET = (GBM.Model.SPIKE_TILE - GBM.Model.LEVEL_TILE_BASE) * 16;
@@ -112,7 +114,9 @@
     EV_HY: 0xC039,
     CAM_X: 0xC03A,           // camera left column (0..20), SCX = CAM_X * 8
     COL_X: 0xC03B,           // scratch: world column being streamed
-    SPRITE_X: 0xC03C         // scratch: sprite screen X while rendering
+    SPRITE_X: 0xC03C,         // scratch: sprite screen X while rendering
+    EV_UNDER: 0xC03D,         // background tile code under the current elevator cell
+    EV_TARGET: 0xC03E         // background tile code under the elevator target cell
   };
 
   function buildRom(options) {
@@ -180,6 +184,9 @@
     if (model.actorTiles.length !== GBM.Model.ACTOR_TILE_COUNT * 16) {
       throw new Error('The actor tile set must hold ' + GBM.Model.ACTOR_TILE_COUNT + ' frames');
     }
+    if (model.bgTiles.length !== GBM.Model.BG_TILE_COUNT * 16) {
+      throw new Error('The background tile set must hold ' + GBM.Model.BG_TILE_COUNT + ' tiles');
+    }
     if (model.fontTiles.length !== 59 * 16) throw new Error('The font tile table is incomplete');
     if (model.playerTileBytes.length !== 16 || model.noteTileBytes.length !== 16) {
       throw new Error('Sprite tiles must be 16 bytes each');
@@ -234,7 +241,7 @@
     log.push('Bass: ' + bassNames + ' | ' + bassArmed + ' trigger steps');
     log.push('Pace: ' + model.difficulty.label + ' | speed ' + model.speed.label + ' (' + model.moveDelay + ' frames/step) | jump height ' + model.jumpHeight + ' tiles');
     log.push('Sound: NR52 power, NR50/NR51 mix, pulse 1 melody, pulse 2 bass, noise ch4 SFX');
-    log.push('Sprites: world tiles 60-73, hero frames 74-75, enemy frames 76-83, OAM shadow at 0xC100');
+    log.push('Tiles: world tiles 60-73, hero and enemy frames 74-83, background blocks 84-95, OAM shadow at 0xC100');
     log.push('Save: best score in battery-backed SRAM at 0xA000-0xA004 (magic, BCD digits, checksum)');
     log.push('Header checksum: 0x' + hex2(rom[0x14D]));
     log.push('Global checksum: 0x' + hex4(rom[0x14E] * 256 + rom[0x14F]));
@@ -312,6 +319,7 @@
     copyBlock('bg_map', 0x9800, 1024);
     copyBlock('world_tiles', WORLD_TILE_VRAM, GBM.Model.WORLD_TILE_COUNT * 16);
     copyBlock('actor_tiles', ACTOR_TILE_VRAM, GBM.Model.ACTOR_TILE_COUNT * 16);
+    copyBlock('bg_tiles', BG_TILE_VRAM, GBM.Model.BG_TILE_COUNT * 16);
     copyBlock('dma_routine', 0xFF80, 8);
 
     // Clear shadow OAM and OAM itself while the LCD is off.
@@ -1383,12 +1391,12 @@
     code.ld_a_hl();
     code.ret();
 
-    // Wait until the PPU is not drawing (mode 3) before touching VRAM.
+    // Wait for HBlank or VBlank (not OAM scan or drawing) before touching VRAM.
     code.label('WaitVramSafe');
     code.ldh_a_n(0x41);
     code.and_n(0x03);
-    code.cp_n(3);
-    code.jr('WaitVramSafe', 'z');
+    code.cp_n(2);
+    code.jr('WaitVramSafe', 'nc');
     code.ret();
 
     // Clear the visible BG tile at (B = row, C = world column).
@@ -1456,7 +1464,15 @@
     code.cp_n(GBM.Model.SPIKE_CODE);
     code.jp('CodeToTileSpikes', 'z');
     code.jp('CodeToTileElevator', 'c'); // 19..50: elevator blocks
+    code.cp_n(GBM.Model.BG_BLOCK_CODE_BASE);
+    code.jp('CodeToTileBackground', 'nc'); // 52..63: 16x16 background blocks
     code.jp('CodeToTileZero');
+    code.label('CodeToTileBackground');
+    code.cp_n(GBM.Model.BG_BLOCK_CODE_BASE + GBM.Model.BG_TILE_COUNT);
+    code.jp('CodeToTileZero', 'nc');
+    code.sub_n(GBM.Model.BG_BLOCK_CODE_BASE);
+    code.add_a_n(GBM.Model.BG_TILE_BASE);
+    code.ret();
     code.label('CodeToTileElevator');
     ldA(GBM.Model.ELEVATOR_TILE);
     code.ret();
@@ -2642,6 +2658,13 @@
     code.ld_l_a();
     code.xor_r(R.A);
     code.ld_hl_a();
+    // under = 0
+    code.ld_hl_nn(ELEV_DATA + 48);
+    code.ld_a_l();
+    code.add_a_r(R.B);
+    code.ld_l_a();
+    code.xor_r(R.A);
+    code.ld_hl_a();
     code.pop_hl();
     code.inc_b();
     code.label('ScanElevNext');
@@ -2692,8 +2715,11 @@
     sta(V.EV_OFF);
     elevLoad(ELEV_DATA + 40);
     sta(V.EV_SIGN);
+    elevLoad(ELEV_DATA + 48);
+    sta(V.EV_UNDER);
 
     // EV_STEP = 1 when heading out (sign 0), 0 when heading back (sign 1).
+    lda(V.EV_SIGN);
     code.and_r(R.A);
     code.jp('ElevMovingOut', 'z');
     code.xor_r(R.A);
@@ -2889,26 +2915,53 @@
     code.call('IsSolidCode');
     code.jp('ElevBlocked', 'c');
 
-    // The cell the elevator moves into must be empty.
+    // The cell the elevator moves into must be empty, or a background block.
     code.label('ElevCheckTarget');
+    // An elevator must not move into the hero unless it is carrying them.
+    lda(V.EV_STAND);
+    code.and_r(R.A);
+    code.jp('ElevTargetCell', 'nz');
+    lda(V.EV_NX);
+    code.ld_r_r(R.B, R.A);
+    lda(V.PLAYER_X);
+    code.cp_r(R.B);
+    code.jp('ElevTargetCell', 'nz');
+    lda(V.EV_NY);
+    code.ld_r_r(R.B, R.A);
+    lda(V.PLAYER_Y);
+    code.cp_r(R.B);
+    code.jp('ElevBlocked', 'z');
+
+    code.label('ElevTargetCell');
     lda(V.EV_NY);
     code.ld_r_r(R.B, R.A);
     lda(V.EV_NX);
     code.ld_r_r(R.C, R.A);
     code.call('GetMapTile');
+    sta(V.EV_TARGET);
     code.and_r(R.A);
-    code.jp('ElevBlocked', 'nz');
+    code.jp('ElevTargetClear', 'z');
+    code.cp_n(GBM.Model.BG_BLOCK_CODE_BASE);
+    code.jp('ElevBlocked', 'c');
+    code.cp_n(GBM.Model.BG_BLOCK_CODE_BASE + GBM.Model.BG_TILE_COUNT);
+    code.jp('ElevBlocked', 'nc');
+    code.label('ElevTargetClear');
 
-    // Move: clear the old cell, then place the elevator in the new cell.
+    // Move: restore anything behind the old cell, then place the elevator in the new cell.
     lda(V.EV_Y);
     code.ld_r_r(R.B, R.A);
     lda(V.EV_X);
     code.ld_r_r(R.C, R.A);
     code.call('GetMapTile');
-    code.xor_r(R.A);
+    lda(V.EV_UNDER);
     code.ld_hl_a();
-    code.call('ClearVramTile');
+    lda(V.EV_UNDER);
+    code.call('CodeToTile');
+    code.call('SetVramTile');
 
+    // Remember the background under the new cell for when the elevator moves on.
+    lda(V.EV_TARGET);
+    elevSave(ELEV_DATA + 48);
     lda(V.EV_NY);
     code.ld_r_r(R.B, R.A);
     lda(V.EV_NX);
@@ -3222,6 +3275,7 @@
     put(rom, DATA.dma_routine, model.dmaRoutine);
     put(rom, DATA.world_tiles, model.worldTiles);
     put(rom, DATA.actor_tiles, model.actorTiles);
+    put(rom, DATA.bg_tiles, model.bgTiles);
     for (var lm = 0; lm < model.levels.length; lm++) {
       var base = DATA.level_maps + lm * LEVEL_MAP_STRIDE;
       for (var y = 0; y < GBM.Model.LEVEL_HEIGHT; y++) {

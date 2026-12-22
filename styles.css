@@ -830,6 +830,7 @@ input[type="range"]:focus-visible { outline: 2px solid var(--acid); outline-offs
 .art-select:focus-visible { border-color: var(--acid); box-shadow: 0 0 0 3px rgba(185, 239, 99, 0.1); outline: 0; }
 .art-title-row { margin-top: 2px; margin-bottom: 7px; }
 .art-grid { max-width: 280px; }
+.pixel-grid.grid-16 { grid-template-columns: repeat(16, minmax(0, 1fr)); max-width: 320px; gap: 1px; }
 .sprite-editor { flex: 1 1 200px; min-width: 0; max-width: 270px; }
 .sprite-title-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 7px; }
 .sprite-title-row .field-label { margin: 0; }
