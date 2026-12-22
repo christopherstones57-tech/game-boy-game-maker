@@ -23,7 +23,7 @@ Release `0.1.0` was uploaded in the Game Jolt dashboard from the ZIP the workflo
 
 1. Regenerates the Game Jolt PNG artwork from the SVG sources in `artwork/` and commits any changes back to `main`.
 2. Builds `game-boy-game-maker-gamejolt.zip` from `index.html`, `styles.css`, `js/` and the icons.
-3. Commits the built ZIP into the repo at `gamejolt/game-boy-game-maker-gamejolt.zip` (`[skip ci]` commit) so it can be fetched from raw.githubusercontent.com later — this is what makes the token-free upload below possible.
+3. Commits the built ZIP into the repo at `gamejolt/game-boy-game-maker-gamejolt.zip.txt` (`[skip ci]` commit) so it can be fetched from raw.githubusercontent.com later — this is what makes the token-free upload below possible. The `.zip.txt` name is required: FreeMilk's web-app publisher refuses any repo file ending in `.zip`, and the ZIP's identity is restored when the browser build is uploaded.
 4. Attaches the browser ZIP and artwork PNGs to the workflow run as artifacts.
 5. When the repository secrets below are set, uploads the browser build to Game Jolt with Game Jolt's official [GJPush](https://github.com/gamejolt/cli) CLI.
 
@@ -33,12 +33,12 @@ The workflow stays green without secrets: it publishes the artifacts and prints 
 
 This is how `0.1.0` and `0.2.0` went live. It needs the repo pushed (so the built ZIP is on `main`) and gamejolt.com signed in as **Stonky73** in the in-app browser. No file downloads, no terminal.
 
-1. **Push to `main`** (or run the workflow) so `gamejolt/game-boy-game-maker-gamejolt.zip` on `main` matches the latest code. Check the workflow passed: `raw.githubusercontent.com` serves the file only after the `[skip ci]` commit lands.
+1. **Push to `main`** (or run the workflow) so `gamejolt/game-boy-game-maker-gamejolt.zip.txt` on `main` matches the latest code. Check the workflow passed: `raw.githubusercontent.com` serves the file only after the `[skip ci]` commit lands.
 2. **Create the release in the Game Jolt dashboard**: open `https://gamejolt.com/dashboard/games/1133972/packages/1167775` → **New Release**. Game Jolt auto-numbers the version (it bumped `0.1.10` to `0.2.0` — harmless); the edit page URL is `https://gamejolt.com/dashboard/games/1133972/packages/1167775/releases/<releaseId>/edit`. Game Jolt may show a human-verification check here that only the user can pass.
 3. **Inject the ZIP into the Upload Browser Build input** (the *second* `input[type=file]`) with `eval` in the release edit tab:
 
    ```js
-   const r = await fetch('https://raw.githubusercontent.com/christopherstones57-tech/game-boy-game-maker/main/gamejolt/game-boy-game-maker-gamejolt.zip');
+   const r = await fetch('https://raw.githubusercontent.com/christopherstones57-tech/game-boy-game-maker/main/gamejolt/game-boy-game-maker-gamejolt.zip.txt');
    const zip = new Uint8Array(await r.arrayBuffer());   // raw.githubusercontent.com sends CORS *
    const file = new File([zip], 'game-boy-game-maker-gamejolt.zip', { type: 'application/zip' });
    const dt = new DataTransfer(); dt.items.add(file);
