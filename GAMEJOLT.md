@@ -8,14 +8,14 @@ The game is live at <https://gamejolt.com/games/game-boy-game-maker/1133972> (Ea
 | --- | --- |
 | Game page | <https://gamejolt.com/games/game-boy-game-maker/1133972> (game ID `1133972`) |
 | Package | Game Boy Game Maker (`1167775`), free |
-| Release | `0.1.0`, published with a Browser **HTML** build at 1000×750 |
+| Release | `0.2.0`, published with a Browser **HTML** build at 1000×750 (release ID `1581993`) |
 | Maturity | All Ages |
 | Artwork | thumbnail, header and both 1280×720 in-context screenshots uploaded |
 | Repository | public: <https://github.com/christopherstones57-tech/game-boy-game-maker> |
 | Website link | points at the public FreeMilk site, <https://game-boy-game-maker-mzwp.freemilk.app> |
 | Repository secrets | `GAMEJOLT_GAME_ID` and `GAMEJOLT_PACKAGE_ID` set; `GJPUSH_TOKEN` still to add |
 
-The published browser build was uploaded in the Game Jolt dashboard from the ZIP the workflow builds (the `gamejolt-browser-build` artifact). Adding `GJPUSH_TOKEN` as the third repository secret switches automatic uploads on for every future push to `main`. A GJPush token request was emailed to yariv@gamejolt.com from christopherstones57@gmail.com with the profile and game page links; paste the token into that secret when the reply arrives.
+Release `0.1.0` was uploaded in the Game Jolt dashboard from the ZIP the workflow builds, and `0.2.0` the same way with the ZIP fetched from raw.githubusercontent.com — see the token-free release procedure above. Adding `GJPUSH_TOKEN` as the third repository secret switches automatic uploads on for every future push to `main`. A GJPush token request was emailed to yariv@gamejolt.com from christopherstones57@gmail.com with the profile and game page links (a nudge was sent on the same thread the next day); paste the token into that secret when the reply arrives.
 
 ## What the workflow does
 
@@ -23,10 +23,34 @@ The published browser build was uploaded in the Game Jolt dashboard from the ZIP
 
 1. Regenerates the Game Jolt PNG artwork from the SVG sources in `artwork/` and commits any changes back to `main`.
 2. Builds `game-boy-game-maker-gamejolt.zip` from `index.html`, `styles.css`, `js/` and the icons.
-3. Attaches the browser ZIP and artwork PNGs to the workflow run as artifacts.
-4. When the repository secrets below are set, uploads the browser build to Game Jolt with Game Jolt's official [GJPush](https://github.com/gamejolt/cli) CLI.
+3. Commits the built ZIP into the repo at `gamejolt/game-boy-game-maker-gamejolt.zip` (`[skip ci]` commit) so it can be fetched from raw.githubusercontent.com later — this is what makes the token-free upload below possible.
+4. Attaches the browser ZIP and artwork PNGs to the workflow run as artifacts.
+5. When the repository secrets below are set, uploads the browser build to Game Jolt with Game Jolt's official [GJPush](https://github.com/gamejolt/cli) CLI.
 
 The workflow stays green without secrets: it publishes the artifacts and prints a notice instead of failing.
+
+## Publishing a new release without the GJPush token (the proven browser path)
+
+This is how `0.1.0` and `0.2.0` went live. It needs the repo pushed (so the built ZIP is on `main`) and gamejolt.com signed in as **Stonky73** in the in-app browser. No file downloads, no terminal.
+
+1. **Push to `main`** (or run the workflow) so `gamejolt/game-boy-game-maker-gamejolt.zip` on `main` matches the latest code. Check the workflow passed: `raw.githubusercontent.com` serves the file only after the `[skip ci]` commit lands.
+2. **Create the release in the Game Jolt dashboard**: open `https://gamejolt.com/dashboard/games/1133972/packages/1167775` → **New Release**. Game Jolt auto-numbers the version (it bumped `0.1.10` to `0.2.0` — harmless); the edit page URL is `https://gamejolt.com/dashboard/games/1133972/packages/1167775/releases/<releaseId>/edit`. Game Jolt may show a human-verification check here that only the user can pass.
+3. **Inject the ZIP into the Upload Browser Build input** (the *second* `input[type=file]`) with `eval` in the release edit tab:
+
+   ```js
+   const r = await fetch('https://raw.githubusercontent.com/christopherstones57-tech/game-boy-game-maker/main/gamejolt/game-boy-game-maker-gamejolt.zip');
+   const zip = new Uint8Array(await r.arrayBuffer());   // raw.githubusercontent.com sends CORS *
+   const file = new File([zip], 'game-boy-game-maker-gamejolt.zip', { type: 'application/zip' });
+   const dt = new DataTransfer(); dt.items.add(file);
+   const input = document.querySelectorAll('input[type=file]')[1];
+   input.files = dt.files;
+   input.dispatchEvent(new Event('change', { bubbles: true }));
+   ```
+
+4. Fill **Width `1000`** and **Height `750`** (the build otherwise reads `HTMLIncomplete`) and click **Save Build** until it reads `HTMLActive`.
+5. Click **Publish Release** → confirm **Yes** → "Release Published". Verify the public game page shows the new **Version:** line.
+
+What does NOT work, learned on 22 Dec 2026: `fetch()` from the FreeMilk site inside the gamejolt.com tab (CORS/load failed); the clipboard bridge `writeText` on the site tab → `readText` on the gamejolt tab (clipboard read denied by the UA); returning the gzipped-base64 ZIP through `eval` (tool results cap at 20 000 characters — the ZIP is ~218 KB base64). Fetching the ZIP from `raw.githubusercontent.com` inside the gamejolt.com tab is the one path that works in a single step.
 
 ## One-time Game Jolt setup
 
@@ -65,7 +89,7 @@ The studio is responsive and scrolls inside the embed. GJPush uploads the build 
 
 ## Manual fallback
 
-If GJPush is unavailable, open the latest workflow run, download the `gamejolt-browser-build` artifact, and upload `game-boy-game-maker-gamejolt.zip` manually through the release's **Upload Browser Build** file input. This is how release `0.1.0` went live: after the ZIP is selected, fill in **Width** `1000` and **Height** `750`, click **Publish Release** and confirm, then publish the game page itself from the manage page's **Publish** button (it stays disabled until the Maturity rating is saved).
+The primary token-free path is the section above. If raw.githubusercontent.com is unavailable, open the latest workflow run, download the `gamejolt-browser-build` artifact, and upload `game-boy-game-maker-gamejolt.zip` manually through the release's **Upload Browser Build** file input. This is how release `0.1.0` went live originally: after the ZIP is selected, fill in **Width** `1000` and **Height** `750`, click **Publish Release** and confirm, then publish the game page itself from the manage page's **Publish** button (it stays disabled until the Maturity rating is saved).
 
 ## Listing copy
 
