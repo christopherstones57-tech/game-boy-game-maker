@@ -335,6 +335,62 @@
     reader.readAsText(file);
   }
 
+  // Clear game: wipe every level, graphic and note and restore the starter
+  // game. Two taps are required, so an accidental tap can't destroy a project.
+  var clearGameArmedAt = 0;
+  var clearGameDisarmTimer = null;
+
+  function disarmClearGame() {
+    clearGameArmedAt = 0;
+    if (clearGameDisarmTimer) {
+      clearTimeout(clearGameDisarmTimer);
+      clearGameDisarmTimer = null;
+    }
+    dom.clearGameBtn.classList.remove('armed');
+    dom.clearGameBtn.textContent = '✕ Clear game';
+  }
+
+  function armClearGame() {
+    var now = Date.now();
+    if (clearGameArmedAt && now - clearGameArmedAt < 6000) {
+      disarmClearGame();
+      clearGameProject();
+      return;
+    }
+    disarmClearGame();
+    clearGameArmedAt = now;
+    clearGameDisarmTimer = setTimeout(disarmClearGame, 6000);
+    dom.clearGameBtn.classList.add('armed');
+    dom.clearGameBtn.textContent = '✕ Tap again to delete everything';
+    toast('Clear game deletes all 17 levels, the graphics and the tune. Tap again to confirm.');
+  }
+
+  function clearGameProject() {
+    state.title = 'BEAT CATCHER';
+    state.theme = 'midnight';
+    state.difficulty = 'normal';
+    state.playerSpeed = GBM.Model.DEFAULT_SPEED;
+    state.jumpHeight = GBM.Model.DEFAULT_JUMP_HEIGHT;
+    state.steps = GBM.Model.DEFAULT_TUNE.slice();
+    state.stepHolds = GBM.Model.DEFAULT_TUNE_HOLDS.slice();
+    state.bpm = 112;
+    state.brush = 8;
+    state.holdBrush = 0;
+    state.bassNotes = GBM.Model.DEFAULT_BASS_NOTES.slice();
+    state.bassTriggers = GBM.Model.DEFAULT_BASS_TRIGGERS.slice();
+    state.bassSlot = 0;
+    state.levels = GBM.Model.defaultLevels();
+    state.levelIndex = 0;
+    state.levelBrush = 1;
+    state.elevatorDir = 0;
+    state.elevatorDist = 1;
+    state.art = GBM.Model.defaultArt();
+    state.artAsset = 'hero0';
+    syncEditorUiFromState();
+    saveProjectToStorage(false);
+    toast('Game cleared: the starter levels, graphics and tune are back.');
+  }
+
   function showProjectDownloadFallback(url, filename, text) {
     if (!dom.projectDownloadFallback) return;
     dom.projectDownloadFallback.textContent = '';
@@ -585,6 +641,7 @@
     dom.loadProjectFileBtn = $('loadProjectFileBtn');
     dom.projectFileInput = $('projectFileInput');
     dom.projectDownloadFallback = $('projectDownloadFallback');
+    dom.clearGameBtn = $('clearGameBtn');
     dom.resetPreviewBtn = $('resetPreviewBtn');
     dom.pageScrollbar = $('pageScrollbar');
     dom.pageScrollUpBtn = $('pageScrollUpBtn');
@@ -810,6 +867,7 @@
       if (dom.projectFileInput) dom.projectFileInput.click();
     });
     dom.projectFileInput.addEventListener('change', loadProjectFile);
+    dom.clearGameBtn.addEventListener('click', armClearGame);
     dom.resetPreviewBtn.addEventListener('click', function () {
       resetPreview(true);
     });

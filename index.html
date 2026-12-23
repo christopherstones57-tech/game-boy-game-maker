@@ -338,7 +338,7 @@
             </div>
             <span class="ready-badge" id="saveBadge">Not saved</span>
           </div>
-          <p class="field-help">Your title, pace, 17 levels, tune, bass line and art are kept in this browser as you edit. <strong>Save project so far</strong> stores them now; download a backup to keep the project outside this browser or load it on another device.</p>
+          <p class="field-help">Your title, pace, 17 levels, tune, bass line and art are kept in this browser as you edit. <strong>Save project so far</strong> stores them now; download a backup to keep the project outside this browser or load it on another device. <strong>Clear game</strong> deletes every level, graphic and note in the tune and restores the starter game.</p>
           <p class="save-status" id="saveStatus">No saved project yet. Make an edit and it will be saved in this browser automatically.</p>
           <div class="save-actions">
             <button class="btn primary big" id="saveProjectBtn" type="button">
@@ -353,6 +353,11 @@
               <span aria-hidden="true">⬆</span> Load project file
             </button>
             <input id="projectFileInput" class="save-file-input" type="file" accept=".json,application/json,text/json" hidden>
+          </div>
+          <div class="save-tool-grid">
+            <button class="btn ghost clear-game-btn" id="clearGameBtn" type="button">
+              <span aria-hidden="true">✕</span> Clear game
+            </button>
           </div>
           <div class="download-fallback" id="projectDownloadFallback" aria-live="polite"></div>
         </div>

@@ -1038,6 +1038,11 @@ body[data-theme="classic"] .canvas-overlay span { color: #b6db84; }
   margin-top: 8px;
 }
 .save-tool-grid .btn { min-height: 42px; padding: 0 10px; font-size: 10px; }
+.clear-game-btn.armed {
+  border-color: rgba(187, 60, 44, 0.75);
+  background: linear-gradient(160deg, #4a241d, #2a1713);
+  color: #ffb199;
+}
 .save-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .build-details { margin-top: 12px; border-top: 1px solid var(--line-soft); padding-top: 10px; }
 .build-details summary { color: var(--muted); cursor: pointer; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; min-height: 30px; display: flex; align-items: center; }
