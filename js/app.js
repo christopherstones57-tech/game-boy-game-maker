@@ -34,6 +34,8 @@
   var levelTabButtons = [];
   var levelBrushButtons = [];
   var tileCanvasCache = Object.create(null);
+  var recentElevatorPaints = []; // elevator tiles painted since the buttons last changed
+  var previewLevelStamp = ''; // level codes the live preview is playing, to spot edits
   var artCells = [];
   var ART_ASSETS = [
     { key: 'hero0', label: 'Hero frame A' },
@@ -210,6 +212,7 @@
     state.bassTriggers = loaded.bassTriggers.slice();
     state.levels = loaded.levels;
     state.art = loaded.art;
+    recentElevatorPaints = [];
 
     var levelIndex = Number(source.levelIndex);
     if (!isFinite(levelIndex)) levelIndex = 0;
@@ -401,6 +404,7 @@
     state.levelBrush = 1;
     state.elevatorDir = 0;
     state.elevatorDist = 1;
+    recentElevatorPaints = [];
     state.art = GBM.Model.defaultArt();
     state.artAsset = 'hero0';
     syncEditorUiFromState();
@@ -755,6 +759,7 @@
     syncShootPad();
     tileCanvasCache = Object.create(null);
     bgDirty = true;
+    syncPreviewLevel();
     if (dom.levelCanvas) renderLevelEditor();
     scheduleBuild();
     scheduleProjectSave();
@@ -837,6 +842,7 @@
       btn.addEventListener('click', function () {
         state.elevatorDir = GBM.Model.clampInt(btn.dataset.elevdir, 0, GBM.Model.ELEVATOR_DIRS.length - 1, 0);
         syncElevatorButtons();
+        retargetRecentElevators();
         scheduleProjectSave();
       });
     });
@@ -845,6 +851,7 @@
       btn.addEventListener('click', function () {
         state.elevatorDist = GBM.Model.clampInt(btn.dataset.elevdist, 1, GBM.Model.ELEVATOR_DIST_MAX, 1);
         syncElevatorButtons();
+        retargetRecentElevators();
         scheduleProjectSave();
       });
     });
@@ -1146,6 +1153,26 @@
         btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
     }
+  }
+
+  // Changing Direction or Distance also updates the elevator tiles painted in
+  // the last stroke, so a maker who paints an elevator and then sets Up and
+  // 7 tiles sees it travel 7 tiles straight away. Elevators painted in an
+  // earlier stroke keep their own settings.
+  function retargetRecentElevators() {
+    if (!recentElevatorPaints.length) return;
+    var code = GBM.Model.elevatorCode(state.elevatorDir, state.elevatorDist);
+    var changed = false;
+    for (var i = 0; i < recentElevatorPaints.length; i++) {
+      var spot = recentElevatorPaints[i];
+      var level = state.levels[spot.level];
+      if (!level || !level[spot.y]) continue;
+      var current = level[spot.y][spot.x] | 0;
+      if (!GBM.Model.isElevatorCode(current) || current === code) continue;
+      level[spot.y][spot.x] = code;
+      changed = true;
+    }
+    if (changed) refreshModel();
   }
 
   function setPlayerSpeed(key) {
@@ -1524,6 +1551,7 @@
         return;
       }
       painting = true;
+      recentElevatorPaints = []; // a new stroke starts a new set of painted elevators
       try { canvas.setPointerCapture(event.pointerId); } catch (err) { /* optional */ }
       paintLevelFromEvent(event);
     });
@@ -1556,6 +1584,7 @@
   function bindLevelTab(btn, index) {
     btn.addEventListener('click', function () {
       state.levelIndex = index;
+      recentElevatorPaints = [];
       renderLevelTabs();
       renderLevelPalette();
       renderLevelEditor();
@@ -1621,10 +1650,14 @@
       return;
     }
     var code = state.levelBrush;
-    if (GBM.Model.isElevatorCode(code)) {
+    var placingElevator = GBM.Model.isElevatorCode(code);
+    if (placingElevator) {
       code = GBM.Model.elevatorCode(state.elevatorDir, state.elevatorDist);
     }
-    if (level[row][col] === code) return;
+    if (level[row][col] === code) {
+      if (placingElevator) recentElevatorPaints.push({ level: state.levelIndex, x: col, y: row });
+      return;
+    }
     if (code === 7) {
       for (var yy = 0; yy < GBM.Model.LEVEL_HEIGHT; yy++) {
         for (var xx = 0; xx < GBM.Model.LEVEL_WIDTH; xx++) {
@@ -1633,6 +1666,7 @@
       }
     }
     level[row][col] = code;
+    if (placingElevator) recentElevatorPaints.push({ level: state.levelIndex, x: col, y: row });
     refreshModel();
   }
 
@@ -2279,7 +2313,29 @@
     game.enemyFrame = 0;
     game.slideDir = 0;
     game.crumbleTimer = 0;
+    previewLevelStamp = model.levels[index] ? levelCodesStamp(model.levels[index]) : '';
     bgDirty = true;
+  }
+
+  // A compact copy of one level's map, used to notice edits while the live
+  // preview is running.
+  function levelCodesStamp(codes) {
+    var text = '';
+    for (var y = 0; y < GBM.Model.LEVEL_HEIGHT; y++) {
+      for (var x = 0; x < GBM.Model.LEVEL_WIDTH; x++) text += (codes[y][x] | 0).toString(36) + ',';
+    }
+    return text;
+  }
+
+  // Editing a level map while the live preview is playing reloads that level
+  // straight away, so a change like a new elevator distance is played at once
+  // instead of waiting for a preview reset. Score and lives are kept.
+  function syncPreviewLevel() {
+    if (!game || game.mode !== 'playing' || !model) return;
+    var level = model.levels[game.levelIndex];
+    if (!level) return;
+    if (levelCodesStamp(level) === previewLevelStamp) return;
+    loadLevel(game.levelIndex);
   }
 
   function resetPreview(showMessage) {

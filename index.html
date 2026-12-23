@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#12140f">
   <meta name="description" content="Make a tiny Game Boy game with levels, music and sprites, preview it in your browser, and export a real 32 KB .gb ROM.">
   <title>Game Boy Game Maker</title>
-  <!-- v=15: bump this on every publish so a cached older copy is never run. -->
-  <link rel="stylesheet" href="styles.css?v=15">
+  <!-- v=16: bump this on every publish so a cached older copy is never run. -->
+  <link rel="stylesheet" href="styles.css?v=16">
     <link rel="icon" type="image/png" href="favicon.png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
 </head>
@@ -189,7 +189,7 @@
               <span class="field-label">Elevator options</span>
               <span class="bass-meta">1–8 tiles</span>
             </div>
-            <p class="field-help">Choose a direction and how far an elevator travels, then paint with the Elevator brush — the settings apply to tiles you paint afterwards, and every painted elevator shows its direction and distance on the map. It moves back and forth, carries the hero standing on it, and only a solid block, another elevator or popping spikes in its path stops it; platforms, notes and background scenery don't. Up to 8 elevators move in the exported ROM; extra ones stay still.</p>
+            <p class="field-help">Choose a direction and how far an elevator travels, then paint with the Elevator brush. The settings apply to tiles you paint afterwards, and they also update the elevators you painted in the last stroke, so you can paint first and then set the distance — every painted elevator shows its direction and distance on the map. It moves back and forth, carries the hero standing on it, and only a solid block, another elevator or popping spikes in its path stops it; platforms, notes and background scenery don't. Up to 8 elevators move in the exported ROM; extra ones stay still.</p>
             <fieldset class="option-group">
               <legend>Direction</legend>
               <div class="segmented elevator-seg" id="elevatorDirControl" role="group" aria-label="Elevator direction">
@@ -446,7 +446,7 @@
   </main>
 
   <footer>
-    <span>GBM-1 · build 15 · built in your browser</span>
+    <span>GBM-1 · build 16 · built in your browser</span>
     <span>No uploads. No accounts. Just a ROM.</span>
   </footer>
 
@@ -475,11 +475,11 @@
     });
   </script>
 
-  <script src="js/font8x8.js?v=15" defer></script>
-  <script src="js/gbasm.js?v=15" defer></script>
-  <script src="js/game-model.js?v=15" defer></script>
-  <script src="js/rom-builder.js?v=15" defer></script>
-  <script src="js/audio-preview.js?v=15" defer></script>
-  <script src="js/app.js?v=15" defer></script>
+  <script src="js/font8x8.js?v=16" defer></script>
+  <script src="js/gbasm.js?v=16" defer></script>
+  <script src="js/game-model.js?v=16" defer></script>
+  <script src="js/rom-builder.js?v=16" defer></script>
+  <script src="js/audio-preview.js?v=16" defer></script>
+  <script src="js/app.js?v=16" defer></script>
 </body>
 </html>

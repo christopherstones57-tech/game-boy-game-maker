@@ -20,6 +20,8 @@ Press **START / A** in the preview. Left/right moves and A or START jumps. When 
 
 The browser preview uses Web Audio to play the melody and bass as square waves plus noise-based note/hurt effects. Pluck notes are short and held notes ring longer. Sound starts after a user gesture (as browsers require). Use **Sound test** or **Enable preview sound** to check the tune without starting a game. **Reset live preview** stops the game and returns the preview to its start screen so the next START / A plays the latest levels, art and tune from level 1.
 
+Elevator settings: the **Direction** and **Distance (tiles)** buttons set what tiles you paint afterwards, and they also update the elevator tiles you painted in the last stroke — paint an elevator, then pick Up and 7, and that elevator travels 7 tiles. Editing a level map while the live preview is running reloads that level straight away (score and lives are kept), so the change is played at once instead of waiting for a preview reset.
+
 ## Export it
 **Export .gb ROM** builds a 32 KB DMG ROM and downloads it. On iPhone, the Build the ROM panel also shows a **Share / save .gb** button that opens the share sheet so the ROM can be saved to Files. The ROM contains:
 - A valid MBC1+RAM+BATTERY cartridge header with 8 KB battery-backed SRAM, Nintendo logo and fixed header/global checksums.
