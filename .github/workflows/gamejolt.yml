@@ -89,6 +89,56 @@ jobs:
               --notes "The latest standalone Windows exe, built automatically from main on every push. Download the .exe below and double-click it - no install needed. It is the same game maker that runs in the browser, with the exported .gb ROM built in. Windows may show an Unknown publisher warning because the exe is not code-signed."
           gh release upload windows-latest desktop/dist/GameBoyGameMaker-Windows.exe --clobber
 
+      - name: Publish the exe in parts for Game Jolt dashboard uploads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # raw.githubusercontent.com is the one file host the Game Jolt
+          # dashboard can fetch from inside the phone browser (the release
+          # download hosts are unreachable there), and a git blob must stay
+          # under GitHub's 100 MB limit, so the exe is split into 50 MB parts
+          # on a one-commit branch that each build replaces.
+          PARTS="$RUNNER_TEMP/windows-build-parts"
+          rm -rf "$PARTS"
+          mkdir -p "$PARTS"
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const crypto = require("node:crypto");
+            const src = "desktop/dist/GameBoyGameMaker-Windows.exe";
+            const out = process.argv[1];
+            const size = 50 * 1024 * 1024;
+            const fd = fs.openSync(src, "r");
+            const buf = Buffer.alloc(size);
+            const hash = crypto.createHash("sha256");
+            const names = [];
+            let index = 0;
+            let total = 0;
+            for (;;) {
+              const read = fs.readSync(fd, buf, 0, size, null);
+              if (read === 0) break;
+              hash.update(buf.subarray(0, read));
+              const name = "GameBoyGameMaker-Windows.exe.part" + String(index).padStart(2, "0");
+              fs.writeFileSync(path.join(out, name), buf.subarray(0, read));
+              names.push(name);
+              index++;
+              total += read;
+            }
+            fs.closeSync(fd);
+            fs.writeFileSync(path.join(out, "SHA256.txt"), hash.digest("hex") + "\n");
+            fs.writeFileSync(path.join(out, "PARTS.txt"), names.join("\n") + "\n");
+            console.log(index + " parts, " + total + " bytes");
+          ' "$PARTS"
+          ls -l "$PARTS"
+          cd "$PARTS"
+          git init -q -b windows-build
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Windows exe parts for the latest build"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/windows-build
+
   publish:
     runs-on: ubuntu-latest
     steps:

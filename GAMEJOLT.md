@@ -32,6 +32,7 @@ Release `0.1.0` was uploaded in the Game Jolt dashboard from the ZIP the workflo
   2. Installs Electron and electron-builder and builds `GameBoyGameMaker-Windows.exe` from `desktop/` as a portable exe (no installer). Only the root `index.html`, `styles.css`, `js/` and the icons are copied into the app.
   3. Attaches the exe to the run as the `gamejolt-windows-build` artifact.
   4. Creates or refreshes the `windows-latest` GitHub Release with the exe, so there is always a plain download link: <https://github.com/christopherstones57-tech/game-boy-game-maker/releases/tag/windows-latest>.
+  5. Splits the exe into 50 MB parts and force-pushes them with `PARTS.txt` and `SHA256.txt` onto the one-commit `windows-build` branch, so the Game Jolt dashboard can fetch them from raw.githubusercontent.com for a manual **Upload Downloadable Build** until `GJPUSH_TOKEN` is set.
 - **upload** (ubuntu, runs after both): when the repository secrets below are set, downloads the browser ZIP and the exe and uploads both to the same Game Jolt release with Game Jolt's official [GJPush](https://github.com/gamejolt/cli) CLI. The browser ZIP goes first with `--browser` (creating the release); the exe follows without `--browser`, which is GJPush's downloadable desktop build mode — the `.exe` filename marks it as a Windows build. Game Jolt lets one release hold builds for several platforms, so the page keeps the in-browser play and gains the Windows download on the same release.
 
 The workflow stays green without secrets: both builds are still made and attached as artifacts, and the upload job prints a notice instead of failing.
@@ -40,8 +41,32 @@ The workflow stays green without secrets: both builds are still made and attache
 
 Every push builds `GameBoyGameMaker-Windows.exe` (about 100–120 MB, portable, no installation) on a Windows runner in GitHub Actions. The Electron shell in `desktop/` only opens the root `index.html`, `styles.css` and `js/` in a window, so the Web Audio preview, the saved project, the file inputs and the `.gb` export all behave as they do in the browser; saving the `.gb` opens a Save dialog. Projects and the best score are stored per Windows user.
 
-- **Automatic upload:** with the secrets set, the `upload` job attaches the exe to the same Game Jolt release as the browser build. Nothing needs to be set on the Game Jolt side.
-- **Manual upload (no token):** download the exe from the [`windows-latest` GitHub Release](https://github.com/christopherstones57-tech/game-boy-game-maker/releases/tag/windows-latest) or the `gamejolt-windows-build` artifact of the latest workflow run. In the Game Jolt dashboard open the release's edit page, use **Upload Downloadable Build**, pick the exe, tick **Windows**, and save the build. Keep it in the same release as the browser build so the page offers both.
+- **Automatic upload:** with the secrets set, the `upload` job attaches the exe to the same Game Jolt release as the browser build. Nothing needs to be set on the Game Jolt side. Until `GJPUSH_TOKEN` is set, the `upload` job only prints a notice — the exe is **not** uploaded to Game Jolt automatically.
+- **Manual upload (no token):** the Game Jolt dashboard's **Upload Downloadable Build** input uploads the file the moment it changes, but the Game Jolt site tab can only download from `raw.githubusercontent.com`: the release download hosts (`release-assets.githubusercontent.com`) are unreachable from the in-app browser (no CORS headers, the fetch fails). So the `windows` job also splits the exe into 50 MB parts and force-pushes them, with `PARTS.txt` and `SHA256.txt`, onto the `windows-build` branch, which `raw.githubusercontent.com` serves to the dashboard. In the release edit tab (`https://gamejolt.com/dashboard/games/1133972/packages/1167775/releases/<releaseId>/edit`):
+
+  1. Remove any old or incomplete download build first with the build card's small remove link (`.card-remove`) next to the exe row.
+  2. Run this in the tab with `eval` — it fetches the parts, rebuilds `GameBoyGameMaker-Windows.exe` and hands it to the first **Upload File** input (the **Upload Downloadable Build** one):
+
+     ```js
+     const base = 'https://raw.githubusercontent.com/christopherstones57-tech/game-boy-game-maker/windows-build/';
+     const names = (await (await fetch(base + 'PARTS.txt')).text()).trim().split('\n');
+     const parts = [];
+     for (const name of names) {
+       const r = await fetch(base + name);
+       if (!r.ok) throw new Error(name + ' ' + r.status);
+       parts.push(await r.blob());
+     }
+     const file = new File(parts, 'GameBoyGameMaker-Windows.exe', { type: 'application/octet-stream' });
+     const dt = new DataTransfer(); dt.items.add(file);
+     const input = document.querySelector('input[type=file]');
+     input.files = dt.files;
+     input.dispatchEvent(new Event('change', { bubbles: true }));
+     ```
+
+     The ~105 MB upload starts at once (a single XHR to `upload.gamejolt.com`); keep the tab open until the build card reads `DownloadableActive` (it shows `DownloadableIncomplete` while the upload or platform choice is unfinished). The fetch of the parts takes a while — run it in the background and check back.
+  3. On the new build card tick **Windows 64-bit** (the portable exe is x64; **Windows** too if you want the plain Windows label), leave **Is Installer?** off (it is a portable exe), then click **Save Release**.
+  4. Reload the public game page and check the release offers the Windows download in the same `0.16.0` release as the browser build.
+- Also downloadable without Game Jolt's dashboard: the [`windows-latest` GitHub Release](https://github.com/christopherstones57-tech/game-boy-game-maker/releases/tag/windows-latest) and the `gamejolt-windows-build` artifact of the latest workflow run.
 - The exe is not code-signed, so Windows shows an "Unknown publisher" SmartScreen warning on first run; players choose **More info → Run anyway**.
 - Local build (optional): `cd desktop && npm install && npm run build:win` writes the exe to `desktop/dist/`. The workflow renders the icon with ImageMagick; locally render `artwork/app-icon.svg` to a 512×512 `desktop/build/icon.png` first (for example `rsvg-convert -w 512 -h 512 -o desktop/build/icon.png artwork/app-icon.svg`). Without that PNG the build still works with Electron's default icon.
 
