@@ -27,8 +27,9 @@
     row2_win: 0x69D8,
     world_tiles: 0x69EC,
     actor_tiles: 0x6ACC,
-    bg_tiles: 0x6B6C,
-    bullet_tile: 0x6C2C,
+    bg_tiles: 0x6B7C,
+    bullet_tile: 0x6C3C,
+    tall_hero_tiles: 0x6C4C,
     level_maps: 0x3600,
     level_starts: 0x5B30,
     level_enemies: 0x5B52
@@ -49,6 +50,7 @@
   var BG_TILE_VRAM = 0x8000 + GBM.Model.BG_TILE_BASE * 16;
   var SPIKE_VRAM_ADDR = 0x8000 + GBM.Model.SPIKE_TILE * 16;
   var BULLET_TILE_VRAM = 0x8000 + GBM.Model.BULLET_TILE * 16;
+  var TALL_HERO_VRAM = 0x8000 + GBM.Model.TALL_HERO_TILE_BASE * 16;
   var SPIKE_DOWN_OFFSET = (GBM.Model.SPIKE_DOWN_TILE - GBM.Model.LEVEL_TILE_BASE) * 16;
   var SPIKE_UP_OFFSET = (GBM.Model.SPIKE_TILE - GBM.Model.LEVEL_TILE_BASE) * 16;
   // Battery-backed cartridge save: magic, BCD hundreds/tens/ones, XOR checksum.
@@ -125,7 +127,8 @@
     BULLET_DIR: 0xC042,       // 1 right, 2 left
     BULLET_ON: 0xC043,        // 1 while a shot is in flight
     PREV_SHOOT: 0xC044,       // 1 while B is held, so one press fires once
-    BULLET_TICK: 0xC045       // frames since the shot last moved
+    BULLET_TICK: 0xC045,      // frames since the shot last moved
+    ENEMY_FRAME: 0xC046      // enemy animation, 0 or 1: enemies keep two frames
   };
 
   function buildRom(options) {
@@ -193,6 +196,9 @@
     if (model.actorTiles.length !== GBM.Model.ACTOR_TILE_COUNT * 16) {
       throw new Error('The actor tile set must hold ' + GBM.Model.ACTOR_TILE_COUNT + ' frames');
     }
+    if (model.tallHeroTiles.length !== GBM.Model.TALL_HERO_TILE_COUNT * 16) {
+      throw new Error('The tall hero tile set must hold ' + GBM.Model.TALL_HERO_TILE_COUNT + ' tiles');
+    }
     if (model.bgTiles.length !== GBM.Model.BG_TILE_COUNT * 16) {
       throw new Error('The background tile set must hold ' + GBM.Model.BG_TILE_COUNT + ' tiles');
     }
@@ -250,8 +256,9 @@
     log.push('Bass: ' + bassNames + ' | ' + bassArmed + ' trigger steps');
     log.push('Pace: ' + model.difficulty.label + ' | speed ' + model.speed.label + ' (' + model.moveDelay + ' frames/step) | jump height ' + model.jumpHeight + ' tiles');
     log.push('Shooting: ' + (model.canShoot ? 'B fires one shot at a time, in the direction the hero last walked' : 'off (A jumps only)'));
+    log.push('Hero sprite: ' + (model.heroTall ? 'tall 8x16, two sprites, three walk frames; shots leave the hero row' : 'standard 8x8, three walk frames'));
     log.push('Sound: NR52 power, NR50/NR51 mix, pulse 1 melody, pulse 2 bass, noise ch4 SFX');
-    log.push('Tiles: world tiles 60-73, hero and enemy frames 74-83, background blocks 84-95, OAM shadow at 0xC100');
+    log.push('Tiles: world tiles 60-73, hero frames 74-76, enemy frames 77-84, background blocks 85-96, shot 97, tall hero 98-103, OAM shadow at 0xC100');
     log.push('Save: best score in battery-backed SRAM at 0xA000-0xA004 (magic, BCD digits, checksum)');
     log.push('Header checksum: 0x' + hex2(rom[0x14D]));
     log.push('Global checksum: 0x' + hex4(rom[0x14E] * 256 + rom[0x14F]));
@@ -274,8 +281,9 @@
     var moveDelay = model.moveDelay;
     // Actor tiles start right after the world tiles (solid..spikes up).
     var actorBase = GBM.Model.LEVEL_TILE_BASE + GBM.Model.WORLD_TILE_COUNT; // 74
-    var enemySharedBase = actorBase + 2; // shared walker/flyer/chaser frame A
-    var enemyTypeOffset = actorBase - 4; // bouncer/sprinter/hunter: type*2 + this
+    var heroFrames = 3; // the hero walks through A, B and C
+    var enemySharedBase = actorBase + heroFrames; // shared walker/flyer/chaser frame A
+    var enemyTypeOffset = actorBase - 3; // bouncer/sprinter/hunter: type*2 + this
 
     function ldA(value) { code.ld_r_n(R.A, value); }
     function sta(addr) { code.ld_nn_a(addr); }
@@ -331,6 +339,7 @@
     copyBlock('actor_tiles', ACTOR_TILE_VRAM, GBM.Model.ACTOR_TILE_COUNT * 16);
     copyBlock('bg_tiles', BG_TILE_VRAM, GBM.Model.BG_TILE_COUNT * 16);
     copyBlock('bullet_tile', BULLET_TILE_VRAM, 16);
+    copyBlock('tall_hero_tiles', TALL_HERO_VRAM, GBM.Model.TALL_HERO_TILE_COUNT * 16);
     copyBlock('dma_routine', 0xFF80, 8);
 
     // Clear shadow OAM and OAM itself while the LCD is off.
@@ -361,7 +370,7 @@
       V.BASS_INDEX, V.LEVEL_INDEX, V.MOVE_DELAY, V.PLAYER_Y,
       V.START_X, V.START_Y, V.JUMP_LEFT, V.VERT_DELAY,
       V.PREV_JUMP, V.ANIM_TICK, V.ANIM_FRAME, V.SLIDE_DIR, V.MELODY_HOLD, V.CRUMBLE_TIMER,
-      V.OVER_LO, V.OVER_HI, V.BULLET_ON, V.BULLET_TICK, V.PREV_SHOOT
+      V.OVER_LO, V.OVER_HI, V.BULLET_ON, V.BULLET_TICK, V.PREV_SHOOT, V.ENEMY_FRAME
     ].forEach(function (addr) { sta(addr); });
 
     ldA(3);
@@ -527,6 +536,7 @@
     sta(V.PREV_JUMP);
     sta(V.ANIM_TICK);
     sta(V.ANIM_FRAME);
+    sta(V.ENEMY_FRAME);
     sta(V.SLIDE_DIR);
     sta(V.MELODY_HOLD);
     sta(V.CRUMBLE_TIMER);
@@ -566,9 +576,17 @@
     code.jp('AnimTickLess', 'c');
     code.xor_r(R.A);
     sta(V.ANIM_TICK);
+    // The hero cycles A, B, C; enemies keep their two frames.
     lda(V.ANIM_FRAME);
-    code.xor_n(1);
+    code.inc_a();
+    code.cp_n(3);
+    code.jp('AnimFrameSave', 'c');
+    code.xor_r(R.A);
+    code.label('AnimFrameSave');
     sta(V.ANIM_FRAME);
+    lda(V.ENEMY_FRAME);
+    code.xor_n(1);
+    sta(V.ENEMY_FRAME);
     code.jp('AnimTickDone');
     code.label('AnimTickLess');
     sta(V.ANIM_TICK);
@@ -2519,13 +2537,7 @@
     code.jp('RenderOverHero', 'z');
     code.jp('HeroHidden');
     code.label('RenderPlayingHero');
-    lda(V.PLAYER_Y);
-    code.sla_a();
-    code.sla_a();
-    code.sla_a();
-    code.add_a_n(40);
-    code.ld_de_a();
-    code.inc_de();
+    // Screen column of the hero sprite, shared by both sprite halves.
     lda(V.PLAYER_X);
     code.ld_r_r(R.C, R.A);
     lda(V.CAM_X);
@@ -2536,31 +2548,116 @@
     code.sla_a();
     code.sla_a();
     code.add_a_n(8);
-    code.ld_de_a();
-    code.inc_de();
-    lda(V.ANIM_FRAME);
-    code.add_a_n(actorBase);
-    code.ld_de_a();
-    code.inc_de();
-    code.xor_r(R.A);
-    code.ld_de_a();
-    code.inc_de();
+    sta(V.SPRITE_X);
+    if (model.heroTall) {
+      // Tall hero: the upper 8x8 half sits one tile higher (OAM Y = y*8 + 32)
+      // and the lower half takes the hero's own cell (OAM Y = y*8 + 40), so
+      // its feet stand on the ground row and its shots leave that same row.
+      code.ld_de_nn(0xC100);
+      lda(V.PLAYER_Y);
+      code.sla_a();
+      code.sla_a();
+      code.sla_a();
+      code.add_a_n(32);
+      code.ld_de_a();
+      code.inc_de();
+      lda(V.SPRITE_X);
+      code.ld_de_a();
+      code.inc_de();
+      lda(V.ANIM_FRAME);
+      code.sla_a(); // frame * 2: upper tile of the frame
+      code.add_a_n(GBM.Model.TALL_HERO_TILE_BASE);
+      code.ld_de_a();
+      code.inc_de();
+      code.xor_r(R.A);
+      code.ld_de_a();
+      code.inc_de();
+      // Lower half in the extra OAM slot after the shot sprite.
+      code.ld_de_nn(0xC128);
+      lda(V.PLAYER_Y);
+      code.sla_a();
+      code.sla_a();
+      code.sla_a();
+      code.add_a_n(40);
+      code.ld_de_a();
+      code.inc_de();
+      lda(V.SPRITE_X);
+      code.ld_de_a();
+      code.inc_de();
+      lda(V.ANIM_FRAME);
+      code.sla_a();
+      code.add_a_n(GBM.Model.TALL_HERO_TILE_BASE + 1);
+      code.ld_de_a();
+      code.inc_de();
+      code.xor_r(R.A);
+      code.ld_de_a();
+      code.inc_de();
+    } else {
+      code.ld_de_nn(0xC100);
+      lda(V.PLAYER_Y);
+      code.sla_a();
+      code.sla_a();
+      code.sla_a();
+      code.add_a_n(40);
+      code.ld_de_a();
+      code.inc_de();
+      lda(V.SPRITE_X);
+      code.ld_de_a();
+      code.inc_de();
+      lda(V.ANIM_FRAME);
+      code.add_a_n(actorBase);
+      code.ld_de_a();
+      code.inc_de();
+      code.xor_r(R.A);
+      code.ld_de_a();
+      code.inc_de();
+    }
     code.jp('RenderEnemies');
 
-    // Static hero in the centre of the GAME OVER screen (screen 76, 68).
+    // Static hero in the centre of the GAME OVER screen.
     code.label('RenderOverHero');
-    ldA(84); // OAM Y = screen Y + 16
-    code.ld_de_a();
-    code.inc_de();
-    ldA(84); // OAM X = screen X + 8
-    code.ld_de_a();
-    code.inc_de();
-    ldA(actorBase); // hero frame A
-    code.ld_de_a();
-    code.inc_de();
-    code.xor_r(R.A);
-    code.ld_de_a();
-    code.inc_de();
+    if (model.heroTall) {
+      code.ld_de_nn(0xC100);
+      ldA(76); // OAM Y = screen Y + 16: upper half at screen 60
+      code.ld_de_a();
+      code.inc_de();
+      ldA(84); // OAM X = screen X + 8
+      code.ld_de_a();
+      code.inc_de();
+      ldA(GBM.Model.TALL_HERO_TILE_BASE); // tall hero frame A, upper tile
+      code.ld_de_a();
+      code.inc_de();
+      code.xor_r(R.A);
+      code.ld_de_a();
+      code.inc_de();
+      code.ld_de_nn(0xC128);
+      ldA(84); // lower half at screen 68, so the feet stay on the same line
+      code.ld_de_a();
+      code.inc_de();
+      ldA(84);
+      code.ld_de_a();
+      code.inc_de();
+      ldA(GBM.Model.TALL_HERO_TILE_BASE + 1);
+      code.ld_de_a();
+      code.inc_de();
+      code.xor_r(R.A);
+      code.ld_de_a();
+      code.inc_de();
+    } else {
+      code.ld_de_nn(0xC100);
+      ldA(84); // OAM Y = screen Y + 16
+      code.ld_de_a();
+      code.inc_de();
+      ldA(84); // OAM X = screen X + 8
+      code.ld_de_a();
+      code.inc_de();
+      ldA(actorBase); // hero frame A
+      code.ld_de_a();
+      code.inc_de();
+      code.xor_r(R.A);
+      code.ld_de_a();
+      code.inc_de();
+    }
     code.jp('RenderEnemies');
 
     code.label('HeroHidden');
@@ -2575,6 +2672,21 @@
     code.xor_r(R.A);
     code.ld_de_a();
     code.inc_de();
+    if (model.heroTall) {
+      // Hide the extra lower-half sprite too while the hero is off screen.
+      code.ld_de_nn(0xC128);
+      code.xor_r(R.A);
+      code.ld_de_a();
+      code.inc_de();
+      code.ld_de_a();
+      code.inc_de();
+      ldA(GBM.Model.TALL_HERO_TILE_BASE + 1);
+      code.ld_de_a();
+      code.inc_de();
+      code.xor_r(R.A);
+      code.ld_de_a();
+      code.inc_de();
+    }
 
     code.label('RenderEnemies');
     for (var rs = 0; rs < ENEMY_SLOTS; rs++) {
@@ -2624,7 +2736,7 @@
       ldA(enemySharedBase);
       code.label('EnemyTileFrame' + rs);
       code.ld_r_r(R.B, R.A);
-      lda(V.ANIM_FRAME);
+      lda(V.ENEMY_FRAME);
       code.add_a_r(R.B);
       code.ld_de_a();
       code.inc_de();
@@ -3546,6 +3658,7 @@
     put(rom, DATA.actor_tiles, model.actorTiles);
     put(rom, DATA.bg_tiles, model.bgTiles);
     put(rom, DATA.bullet_tile, model.bulletTileBytes);
+    put(rom, DATA.tall_hero_tiles, model.tallHeroTiles);
     for (var lm = 0; lm < model.levels.length; lm++) {
       var base = DATA.level_maps + lm * LEVEL_MAP_STRIDE;
       for (var y = 0; y < GBM.Model.LEVEL_HEIGHT; y++) {

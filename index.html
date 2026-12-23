@@ -128,7 +128,15 @@
                 <button type="button" class="seg-btn" data-shoot="1" aria-pressed="false">On</button>
               </div>
             </fieldset>
+            <fieldset class="option-group">
+              <legend>Hero sprite</legend>
+              <div class="segmented" id="heroSpriteControl" role="group" aria-label="Hero sprite">
+                <button type="button" class="seg-btn active" data-hero="classic" aria-pressed="true">8×8</button>
+                <button type="button" class="seg-btn" data-hero="tall" aria-pressed="false">8×16</button>
+              </div>
+            </fieldset>
           </div>
+          <p class="field-help" id="heroSpriteHelp">Hero sprite 8×8: the standard one-tile hero. Pick 8×16 for the taller alternative hero — two tiles high with its feet in the same tile, three walk frames of its own, and its shots still leave along its own row.</p>
           <p class="field-help" id="shootHelp">Shooting is off: A and START jump, and the B / FIRE button does nothing. Turn it on and B fires a single shot in the direction the player last walked — it crosses the screen, stops at solid blocks, and destroys the enemy it hits, in the preview and in the exported ROM.</p>
           <p class="field-help" id="paceHelp">Player speed Normal: one tile every 4 frames. Jump height 2 tiles. Three hits and the game is over.</p>
         </div>
@@ -274,7 +282,7 @@
             </div>
             <button class="text-btn" id="resetArtBtn" type="button">Reset art</button>
           </div>
-          <p class="field-help">Choose a hero frame, an enemy frame, a world block or a 16×16 background block, then paint its pixels. The hero, the shared enemy, bouncer, sprinter and hunter each have two animation frames; block tiles become the level map graphics. The background house, tree and rock are 16×16 scenery the hero and enemies pass freely in front of. <strong>Erase selected art</strong> clears whichever frame or tile is chosen, and <strong>Fill selected art</strong> fills it with the primary ink.</p>
+          <p class="field-help">Choose a hero frame, an enemy frame, a world block or a 16×16 background block, then paint its pixels. The hero — and the tall 8×16 hero — walk through three animation frames; the shared enemy, bouncer, sprinter and hunter each have two. Block tiles become the level map graphics. The background house, tree and rock are 16×16 scenery the hero and enemies pass freely in front of. <strong>Erase selected art</strong> clears whichever frame or tile is chosen, and <strong>Fill selected art</strong> fills it with the primary ink.</p>
 
           <label class="field-label" for="artAsset">Editing</label>
           <select id="artAsset" class="art-select" aria-describedby="artHelp"></select>

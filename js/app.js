@@ -38,6 +38,10 @@
   var ART_ASSETS = [
     { key: 'hero0', label: 'Hero frame A' },
     { key: 'hero1', label: 'Hero frame B' },
+    { key: 'hero2', label: 'Hero frame C' },
+    { key: 'heroTall0', label: 'Tall hero frame A', tall: true },
+    { key: 'heroTall1', label: 'Tall hero frame B', tall: true },
+    { key: 'heroTall2', label: 'Tall hero frame C', tall: true },
     { key: 'enemy0', label: 'Enemy frame A' },
     { key: 'enemy1', label: 'Enemy frame B' },
     { key: 'bouncer0', label: 'Bouncer frame A' },
@@ -142,6 +146,7 @@
       playerSpeed: state.playerSpeed,
       jumpHeight: state.jumpHeight,
       shoot: state.shoot,
+      heroTall: state.heroTall,
       bpm: state.bpm,
       steps: state.steps.slice(),
       stepHolds: state.stepHolds.slice(),
@@ -192,6 +197,7 @@
     state.playerSpeed = loaded.speedKey;
     state.jumpHeight = loaded.jumpHeight;
     state.shoot = loaded.canShoot;
+    state.heroTall = loaded.heroTall;
     state.bpm = loaded.bpm;
     state.steps = loaded.steps.slice();
     state.stepHolds = loaded.stepHolds.slice();
@@ -294,6 +300,7 @@
     syncSpeedButtons();
     syncJumpButtons();
     syncShootButtons();
+    syncHeroSpriteButtons();
     syncLengthButtons();
     syncElevatorButtons();
     renderPalette();
@@ -375,6 +382,7 @@
     state.playerSpeed = GBM.Model.DEFAULT_SPEED;
     state.jumpHeight = GBM.Model.DEFAULT_JUMP_HEIGHT;
     state.shoot = false;
+    state.heroTall = false;
     state.steps = GBM.Model.DEFAULT_TUNE.slice();
     state.stepHolds = GBM.Model.DEFAULT_TUNE_HOLDS.slice();
     state.bpm = 112;
@@ -478,6 +486,7 @@
       playerSpeed: GBM.Model.DEFAULT_SPEED,
       jumpHeight: GBM.Model.DEFAULT_JUMP_HEIGHT,
       shoot: false,
+      heroTall: false,
       steps: GBM.Model.DEFAULT_TUNE.slice(),
       stepHolds: GBM.Model.DEFAULT_TUNE_HOLDS.slice(),
       bpm: 112,
@@ -524,6 +533,7 @@
       enemies: [],
       animTick: 0,
       animFrame: 0,
+      enemyFrame: 0,
       slideDir: 0,
       crumbleTimer: 0,
       overTimer: 0,
@@ -587,6 +597,8 @@
     dom.speedControl = $('speedControl');
     dom.jumpControl = $('jumpControl');
     dom.shootControl = $('shootControl');
+    dom.heroSpriteControl = $('heroSpriteControl');
+    dom.heroSpriteHelp = $('heroSpriteHelp');
     dom.shootHelp = $('shootHelp');
     dom.bBtn = $('bBtn');
     dom.paceHelp = $('paceHelp');
@@ -701,6 +713,7 @@
       playerSpeed: state.playerSpeed,
       jumpHeight: state.jumpHeight,
       shoot: state.shoot,
+      heroTall: state.heroTall,
       steps: state.steps,
       stepHolds: state.stepHolds,
       bpm: state.bpm,
@@ -783,6 +796,17 @@
         toast(state.shoot
           ? 'Shooting is on. B fires a shot while you play.'
           : 'Shooting is off. A and START jump; B does nothing.');
+      });
+    });
+
+    Array.prototype.forEach.call(dom.heroSpriteControl.querySelectorAll('[data-hero]'), function (btn) {
+      btn.addEventListener('click', function () {
+        state.heroTall = btn.dataset.hero === 'tall';
+        syncHeroSpriteButtons();
+        refreshModel();
+        toast(state.heroTall
+          ? 'Tall hero (8×16) selected. Its shots leave from its own row, at hand height.'
+          : 'Standard hero (8×8) selected.');
       });
     });
 
@@ -1020,6 +1044,15 @@
     if (!dom.shootControl) return;
     Array.prototype.forEach.call(dom.shootControl.querySelectorAll('[data-shoot]'), function (btn) {
       var active = (Number(btn.dataset.shoot) ? true : false) === !!state.shoot;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  function syncHeroSpriteButtons() {
+    if (!dom.heroSpriteControl) return;
+    Array.prototype.forEach.call(dom.heroSpriteControl.querySelectorAll('[data-hero]'), function (btn) {
+      var active = (btn.dataset.hero === 'tall') === !!state.heroTall;
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
@@ -1698,12 +1731,12 @@
       var index = Number(cell.dataset.index);
       var grid = currentArtGrid();
       if (!grid) return;
-      var size = grid.length;
-      var row = Math.floor(index / size);
-      var col = index % size;
+      var cols = grid[0] ? grid[0].length : grid.length;
+      var row = Math.floor(index / cols);
+      var col = index % cols;
       if (!grid[row]) return;
       grid[row][col] = (grid[row][col] + 1) & 3;
-      updateArtCell(cell, grid[row][col], index, size);
+      updateArtCell(cell, grid[row][col], index, cols);
       refreshModel();
     });
 
@@ -1711,12 +1744,12 @@
   }
 
   function buildArtCells() {
-    var size = currentArtSize();
+    var dims = currentArtDims();
     dom.artGrid.textContent = '';
     artCells = [];
-    dom.artGrid.classList.toggle('grid-16', size === 16);
-    dom.artGrid.setAttribute('aria-label', size + ' by ' + size + ' tile graphics editor');
-    for (var p = 0; p < size * size; p++) {
+    dom.artGrid.classList.toggle('grid-16', dims.cols === 16);
+    dom.artGrid.setAttribute('aria-label', dims.cols + ' by ' + dims.rows + ' tile graphics editor');
+    for (var p = 0; p < dims.rows * dims.cols; p++) {
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'pixel-cell';
@@ -1726,9 +1759,15 @@
     }
   }
 
-  function currentArtSize() {
+  // Art is 8x8 by default, 16x16 for background blocks and 8 wide by 16 high
+  // for the tall hero frames, so read both dimensions from the grid itself.
+  function currentArtDims() {
     var grid = currentArtGrid();
-    return grid ? grid.length : 8;
+    if (!grid) return { rows: 8, cols: 8 };
+    return {
+      rows: grid.length,
+      cols: grid[0] && grid[0].length ? grid[0].length : grid.length
+    };
   }
 
   function currentArtGrid() {
@@ -1755,12 +1794,12 @@
     var grid = currentArtGrid();
     if (!grid) return;
     dom.artKindLabel.textContent = artAssetLabel(state.artAsset);
-    var size = grid.length;
-    for (var row = 0; row < size; row++) {
-      for (var col = 0; col < size; col++) {
-        var index = row * size + col;
+    var dims = currentArtDims();
+    for (var row = 0; row < dims.rows; row++) {
+      for (var col = 0; col < dims.cols; col++) {
+        var index = row * dims.cols + col;
         if (!artCells[index]) continue;
-        updateArtCell(artCells[index], grid[row][col], index, size);
+        updateArtCell(artCells[index], grid[row] ? grid[row][col] : 0, index, dims.cols);
       }
     }
   }
@@ -1907,6 +1946,7 @@
     lines.push('Pace: ' + model.difficulty.label);
     lines.push('Player: speed ' + model.speed.label + ' (' + model.moveDelay + ' frames a step) · jump height ' + model.jumpHeight + (model.jumpHeight === 1 ? ' tile' : ' tiles'));
     lines.push('Shooting: ' + (model.canShoot ? 'on — B fires one shot at a time in the direction the hero last walked' : 'off — A and START jump only'));
+    lines.push('Hero sprite: ' + (model.heroTall ? 'tall 8x16 (two stacked sprites, three frames, shots leave the hero row)' : 'standard 8x8 (three frames)'));
     lines.push('Tune: ' + GBM.Model.TUNE_STEPS + ' steps at ' + state.bpm + ' BPM');
     lines.push('Bass: ' + model.bassNotes.map(function (index) {
       return GBM.Model.BASS_NOTE_NAMES[index] || '?';
@@ -2067,6 +2107,8 @@
   var BELT_LEFT_CODE = 14;
   var COMPLETE_CODE = 15;
   var ELEVATOR_ARROW_CHARS = { up: '↑', down: '↓', left: '←', right: '→' };
+  var HERO_FRAMES = ['hero0', 'hero1', 'hero2']; // the hero walks through three poses
+  var TALL_HERO_FRAMES = ['heroTall0', 'heroTall1', 'heroTall2']; // the 8x16 hero, three poses
   var GAME_OVER_FRAMES = 300; // the GAME OVER screen stays up for 5 seconds
 
   function isSolidTile(code) {
@@ -2161,6 +2203,8 @@
     game.shootQueued = false;
     game.bullet = null;
     game.animTick = 0;
+    game.animFrame = 0;
+    game.enemyFrame = 0;
     game.slideDir = 0;
     game.crumbleTimer = 0;
     bgDirty = true;
@@ -2192,6 +2236,7 @@
     game.crumbleTimer = 0;
     game.animTick = 0;
     game.animFrame = 0;
+    game.enemyFrame = 0;
     game.overTimer = 0;
     game.cameraX = 0;
     game.elevators = [];
@@ -2506,7 +2551,10 @@
     }
 
     game.animTick = (game.animTick + 1) % 16;
-    if (game.animTick === 0) game.animFrame = game.animFrame ? 0 : 1;
+    if (game.animTick === 0) {
+      game.animFrame = (game.animFrame + 1) % 3; // hero: A, B, C
+      game.enemyFrame = game.enemyFrame ? 0 : 1; // enemies keep two frames
+    }
 
     var grounded = isSupportTile(mapCodeAt(game.heroX, game.heroY + 1));
     var jumpNow = (keys.jump && !game.prevJump) || (keys.up && !game.prevUp) || game.jumpQueued;
@@ -2850,13 +2898,16 @@
     }
   }
 
+  // Draws any grid, so 8x8 sprites, the 8x16 tall hero and 8x8 tiles all work.
   function drawSprite(grid, screenX, screenY) {
     if (!grid || !model) return;
     var ctx = dom.previewCanvas.getContext('2d');
     var shades = model.theme.spriteShades;
     var lastColor = null;
-    for (var y = 0; y < 8; y++) {
-      for (var x = 0; x < 8; x++) {
+    var rows = grid.length;
+    for (var y = 0; y < rows; y++) {
+      var cols = grid[y] ? grid[y].length : 0;
+      for (var x = 0; x < cols; x++) {
         var value = grid[y][x] | 0;
         if (value === 0) continue;
         var color = shades[value];
@@ -2883,10 +2934,17 @@
         var enemy = game.enemies[i];
         var ex = (enemy.x - cam) * 8;
         if (ex <= -8 || ex >= 160) continue;
-        drawSprite(enemyArtGrid(enemy.type, game.animFrame), ex, model.layout.playfieldY + enemy.y * 8);
+        drawSprite(enemyArtGrid(enemy.type, game.enemyFrame), ex, model.layout.playfieldY + enemy.y * 8);
       }
-      var heroGrid = game.animFrame ? model.art.hero1 : model.art.hero0;
-      drawSprite(heroGrid, (game.heroX - cam) * 8, model.layout.playfieldY + game.heroY * 8);
+      if (model.heroTall) {
+        // 8x16 hero: its feet stay in the hero's cell, so the sprite starts
+        // one tile higher and the shot leaves along the hero's own row.
+        var tallGrid = TALL_HERO_FRAMES[game.animFrame] || TALL_HERO_FRAMES[0];
+        drawSprite(model.art[tallGrid], (game.heroX - cam) * 8, model.layout.playfieldY + game.heroY * 8 - 8);
+      } else {
+        var heroGrid = HERO_FRAMES[game.animFrame] || HERO_FRAMES[0];
+        drawSprite(model.art[heroGrid], (game.heroX - cam) * 8, model.layout.playfieldY + game.heroY * 8);
+      }
       if (game.bullet) {
         var sx = (game.bullet.x - cam) * 8;
         if (sx > -8 && sx < 160) {
@@ -2894,7 +2952,12 @@
         }
       }
     } else if (game.mode === 'over' && !game.win) {
-      drawSprite(model.art.hero0, 76, 68); // static hero in the centre of the GAME OVER screen
+      // static hero in the centre of the GAME OVER screen, feet on the same line
+      if (model.heroTall) {
+        drawSprite(model.art[TALL_HERO_FRAMES[0]], 76, 60);
+      } else {
+        drawSprite(model.art.hero0, 76, 68);
+      }
     }
   }
 

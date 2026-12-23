@@ -189,8 +189,8 @@
   var SPIKE_DOWN_TILE = LEVEL_TILE_BASE + 12; // 72
   var SPIKE_TILE = LEVEL_TILE_BASE + 13; // 73
   var WORLD_TILE_COUNT = 14; // solid, platform, bouncy, note, hazard, exit, ice, crumble, belt right, belt left, game complete, elevator, spikes down, spikes up
-  var ACTOR_TILE_COUNT = 10; // hero A/B, shared enemy A/B, bouncer A/B, sprinter A/B, hunter A/B
-  var BG_TILE_BASE = LEVEL_TILE_BASE + WORLD_TILE_COUNT + ACTOR_TILE_COUNT; // 84..95
+  var ACTOR_TILE_COUNT = 11; // hero A/B/C, shared enemy A/B, bouncer A/B, sprinter A/B, hunter A/B
+  var BG_TILE_BASE = LEVEL_TILE_BASE + WORLD_TILE_COUNT + ACTOR_TILE_COUNT; // 85..96
   var LEVEL_BG_TILES = [0, 60, 61, 62, 63, 64, 65, 0, 0, 0, 0, 66, 67, 68, 69, 70, 0, 0, 0];
   for (var levelTileCode = ELEVATOR_CODE_BASE; levelTileCode < SPIKE_CODE; levelTileCode++) {
     LEVEL_BG_TILES[levelTileCode] = ELEVATOR_TILE;
@@ -202,7 +202,7 @@
 
   // The shot a player fires with B. Kept as 8x8 pixel art so the preview and
   // the exported ROM draw exactly the same sprite (VRAM tile BULLET_TILE).
-  var BULLET_TILE = 96;
+  var BULLET_TILE = BG_TILE_BASE + BG_TILE_COUNT;
   function defaultBulletGrid() {
     return [
       [0, 0, 0, 0, 0, 0, 0, 0],
@@ -214,6 +214,53 @@
       [0, 0, 0, 1, 1, 0, 0, 0],
       [0, 0, 0, 0, 0, 0, 0, 0]
     ];
+  }
+
+  // A second, taller hero: three 8-pixel-wide by 16-pixel-high frames, each two
+  // 8x8 tiles stacked. Its feet stay in the hero's tile cell, so the shot still
+  // leaves from the hero's own row and reaches the enemies standing on it.
+  var TALL_HERO_TILE_BASE = BULLET_TILE + 1; // 98
+  var TALL_HERO_TILE_COUNT = 6; // three frames, upper and lower tile each
+  var TALL_HERO_FRAMES = 3;
+  function defaultTallHeroGrids() {
+    // Head, torso and arms (rows 0-12) are shared; only the legs differ, so the
+    // three frames read as stride, pass, opposite stride. The arms and hands sit
+    // in the lower tile (rows 8-11), the row the shot fires along.
+    var top = [
+      [0, 0, 1, 1, 1, 1, 0, 0],
+      [0, 1, 2, 3, 3, 2, 1, 0],
+      [0, 1, 2, 2, 2, 2, 1, 0],
+      [0, 1, 1, 2, 2, 1, 1, 0],
+      [0, 0, 1, 1, 1, 1, 0, 0],
+      [0, 1, 2, 2, 2, 2, 1, 0],
+      [1, 1, 2, 2, 2, 2, 1, 1],
+      [1, 2, 2, 3, 3, 2, 2, 1],
+      [1, 2, 2, 3, 3, 2, 2, 1],
+      [1, 2, 2, 2, 2, 2, 2, 1],
+      [0, 1, 2, 2, 2, 2, 1, 0],
+      [0, 1, 2, 2, 2, 2, 1, 0],
+      [0, 0, 1, 2, 2, 1, 0, 0]
+    ];
+    var legs = [
+      [
+        [0, 1, 1, 0, 0, 1, 1, 0],
+        [0, 1, 0, 0, 0, 0, 1, 0],
+        [1, 1, 0, 0, 0, 0, 1, 1]
+      ],
+      [
+        [0, 0, 1, 0, 0, 1, 0, 0],
+        [0, 0, 1, 0, 0, 1, 0, 0],
+        [0, 1, 1, 0, 0, 1, 1, 0]
+      ],
+      [
+        [0, 1, 1, 0, 0, 1, 1, 0],
+        [0, 0, 1, 0, 1, 0, 0, 0],
+        [0, 0, 1, 1, 1, 1, 0, 0]
+      ]
+    ];
+    var out = [];
+    for (var f = 0; f < TALL_HERO_FRAMES; f++) out.push(top.concat(legs[f]));
+    return out;
   }
 
   var THEMES = {
@@ -290,10 +337,16 @@
   }
 
   function cloneGridSize(grid, size) {
+    return cloneGridShape(grid, size, size);
+  }
+
+  // Copy a grid to an exact rows-by-columns shape, keeping any extra rows
+  // (a tall 8x16 sprite) and clearing anything outside it.
+  function cloneGridShape(grid, rows, cols) {
     var out = [];
-    for (var y = 0; y < size; y++) {
+    for (var y = 0; y < rows; y++) {
       var row = [];
-      for (var x = 0; x < size; x++) {
+      for (var x = 0; x < cols; x++) {
         var v = grid && grid[y] && grid[y][x] ? Number(grid[y][x]) : 0;
         row.push((v >= 0 && v <= 3) ? (v | 0) : 0);
       }
@@ -569,8 +622,12 @@
   }
 
   function defaultArt() {
+    var tallHero = defaultTallHeroGrids();
     return {
       hero0: defaultPlayerGrid(),
+      heroTall0: tallHero[0],
+      heroTall1: tallHero[1],
+      heroTall2: tallHero[2],
       hero1: [
         [0, 0, 0, 0, 0, 0, 0, 0],
         [0, 1, 0, 0, 0, 0, 1, 0],
@@ -580,6 +637,18 @@
         [1, 2, 2, 1, 1, 2, 2, 1],
         [0, 1, 2, 2, 2, 2, 1, 0],
         [0, 1, 1, 0, 0, 1, 1, 0]
+      ],
+      // Mid-stride: arms tucked in and both feet under the body, so the walk
+      // reads as three poses (stride, pass, opposite stride).
+      hero2: [
+        [0, 0, 0, 0, 0, 0, 0, 0],
+        [0, 1, 0, 0, 0, 0, 1, 0],
+        [0, 1, 2, 2, 2, 2, 1, 0],
+        [0, 1, 2, 3, 3, 2, 1, 0],
+        [1, 2, 2, 2, 2, 2, 2, 1],
+        [0, 1, 2, 1, 1, 2, 1, 0],
+        [0, 1, 2, 2, 2, 2, 1, 0],
+        [0, 0, 1, 0, 0, 1, 0, 0]
       ],
       enemy0: [
         [0, 1, 0, 0, 0, 0, 1, 0],
@@ -801,7 +870,7 @@
   function makeArt(rawArt) {
     var def = defaultArt();
     var out = {};
-    var names = ['hero0', 'hero1', 'enemy0', 'enemy1', 'bouncer0', 'bouncer1', 'sprinter0', 'sprinter1', 'hunter0', 'hunter1', 'solid', 'platform', 'bouncy', 'note', 'hazard', 'exit', 'ice', 'crumble', 'beltR', 'beltL', 'complete', 'elevator', 'spikesDown', 'spikesUp'];
+    var names = ['hero0', 'hero1', 'hero2', 'enemy0', 'enemy1', 'bouncer0', 'bouncer1', 'sprinter0', 'sprinter1', 'hunter0', 'hunter1', 'solid', 'platform', 'bouncy', 'note', 'hazard', 'exit', 'ice', 'crumble', 'beltR', 'beltL', 'complete', 'elevator', 'spikesDown', 'spikesUp'];
     for (var i = 0; i < names.length; i++) {
       var name = names[i];
       out[name] = rawArt && rawArt[name] ? cloneGrid(rawArt[name]) : def[name];
@@ -810,6 +879,25 @@
     for (var b = 0; b < bgNames.length; b++) {
       var bgName = bgNames[b];
       out[bgName] = rawArt && rawArt[bgName] ? cloneGridSize(rawArt[bgName], 16) : def[bgName];
+    }
+    var tallNames = ['heroTall0', 'heroTall1', 'heroTall2'];
+    for (var t = 0; t < tallNames.length; t++) {
+      var tallName = tallNames[t];
+      out[tallName] = rawArt && rawArt[tallName] ? cloneGridShape(rawArt[tallName], 16, 8) : def[tallName];
+    }
+    return out;
+  }
+
+  // Three 8x16 frames -> six 8x8 tiles, frame by frame: upper tile then lower
+  // tile, so a frame starts at TALL_HERO_TILE_BASE + frame * 2.
+  function makeTallHeroTiles(art) {
+    var font = GBM.font;
+    var names = ['heroTall0', 'heroTall1', 'heroTall2'];
+    var out = new Uint8Array(TALL_HERO_TILE_COUNT * 16);
+    for (var i = 0; i < names.length; i++) {
+      var grid = art[names[i]];
+      out.set(font.pixelGridToTileBytes(grid.slice(0, 8)), i * 32);
+      out.set(font.pixelGridToTileBytes(grid.slice(8, 16)), i * 32 + 16);
     }
     return out;
   }
@@ -839,7 +927,7 @@
 
   function makeActorTiles(art) {
     var font = GBM.font;
-    var names = ['hero0', 'hero1', 'enemy0', 'enemy1', 'bouncer0', 'bouncer1', 'sprinter0', 'sprinter1', 'hunter0', 'hunter1'];
+    var names = ['hero0', 'hero1', 'hero2', 'enemy0', 'enemy1', 'bouncer0', 'bouncer1', 'sprinter0', 'sprinter1', 'hunter0', 'hunter1'];
     var out = new Uint8Array(ACTOR_TILE_COUNT * 16);
     for (var i = 0; i < names.length; i++) {
       out.set(font.pixelGridToTileBytes(art[names[i]]), i * 16);
@@ -926,6 +1014,8 @@
     var bounceHeight = jumpHeight * BOUNCE_MULTIPLIER;
     // Optional fire button: off unless the maker turns it on.
     var canShoot = raw.shoot === true || raw.shoot === 1 || raw.shoot === 'on' || raw.shoot === 'true';
+    // Alternative hero sprite: the standard 8x8 hero unless the taller 8x16 is picked.
+    var heroTall = raw.heroTall === true || raw.heroTall === 1 || raw.heroTall === 'tall' || raw.heroTall === 'true';
     var bulletGrid = defaultBulletGrid();
     var theme = THEMES[themeKey];
 
@@ -1042,6 +1132,9 @@
       jumpHeight: jumpHeight,
       bounceHeight: bounceHeight,
       canShoot: canShoot,
+      heroTall: heroTall,
+      tallHeroTiles: makeTallHeroTiles(art),
+      tallHeroTileBase: TALL_HERO_TILE_BASE,
       bulletGrid: bulletGrid,
       bulletTileBytes: font.pixelGridToTileBytes(bulletGrid),
       bulletTile: BULLET_TILE,
@@ -1167,6 +1260,10 @@
     defaultNoteGrid: defaultNoteGrid,
     defaultBulletGrid: defaultBulletGrid,
     BULLET_TILE: BULLET_TILE,
+    defaultTallHeroGrids: defaultTallHeroGrids,
+    TALL_HERO_TILE_BASE: TALL_HERO_TILE_BASE,
+    TALL_HERO_TILE_COUNT: TALL_HERO_TILE_COUNT,
+    TALL_HERO_FRAMES: TALL_HERO_FRAMES,
     gbFreqValue: gbFreqValue,
     clampInt: clampInt,
     cloneGrid: cloneGrid,
