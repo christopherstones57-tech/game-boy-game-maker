@@ -1626,21 +1626,30 @@
     refreshModel();
   }
 
+  // The Start cell shows the hero sprite that is picked: the 8x8 hero fills the
+  // tile cell, while the 8x16 tall hero keeps its feet in the same cell and
+  // stands one tile higher, exactly as it does in the preview and the ROM.
   function drawStartCell(ctx, x, y) {
+    var grid = model.heroTall ? (model.art[TALL_HERO_FRAMES[0]] || model.art.hero0) : model.art.hero0;
+    if (!grid) return;
+    var rows = grid.length || 8;
+    var cols = grid[0] ? grid[0].length : 8;
+    var height = rows * 2;
+    var top = y + 16 - height; // feet on the bottom of the start tile cell
     ctx.fillStyle = 'rgba(126, 214, 209, 0.14)';
-    ctx.fillRect(x, y, 16, 16);
+    ctx.fillRect(x, top, cols * 2, height);
     var shades = model.theme.spriteShades;
-    for (var py = 0; py < 8; py++) {
-      for (var px = 0; px < 8; px++) {
-        var value = model.art.hero0[py][px] | 0;
+    for (var py = 0; py < rows; py++) {
+      for (var px = 0; px < cols; px++) {
+        var value = grid[py][px] | 0;
         if (!value) continue;
         ctx.fillStyle = shades[value] || shades[3];
-        ctx.fillRect(x + px * 2, y + py * 2, 2, 2);
+        ctx.fillRect(x + px * 2, top + py * 2, 2, 2);
       }
     }
     ctx.strokeStyle = 'rgba(126, 214, 209, 0.65)';
     ctx.lineWidth = 1;
-    ctx.strokeRect(x + 0.5, y + 0.5, 15, 15);
+    ctx.strokeRect(x + 0.5, top + 0.5, cols * 2 - 1, height - 1);
   }
 
   function renderLevelEditor() {
