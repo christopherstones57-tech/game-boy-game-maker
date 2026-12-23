@@ -2844,6 +2844,15 @@
     }, { passive: false });
   }
 
+  // Sliding across the dpad's empty centre or its hairline gaps keeps the
+  // direction already held, so the thumb never loses the button between keys.
+  function forgivingKeyForPoint(x, y, previous) {
+    var el = document.elementFromPoint(x, y);
+    var key = controlKeyForElement(el);
+    if (!key && previous && el && el.closest && el.closest('.dpad')) key = previous;
+    return key;
+  }
+
   function setupGameControls() {
     var controls = [dom.upBtn, dom.downBtn, dom.leftBtn, dom.rightBtn, dom.startBtn];
     controls.forEach(function (btn) {
@@ -2865,7 +2874,7 @@
     document.addEventListener('pointermove', function (event) {
       if (event.pointerType === 'touch') return;
       if (!Object.prototype.hasOwnProperty.call(pointerKeys, event.pointerId)) return;
-      var key = controlKeyForElement(document.elementFromPoint(event.clientX, event.clientY));
+      var key = forgivingKeyForPoint(event.clientX, event.clientY, pointerKeys[event.pointerId]);
       if (pointerKeys[event.pointerId] !== key) {
         pointerKeys[event.pointerId] = key;
         pressPadKey(key);
@@ -2902,7 +2911,7 @@
         var touch = event.changedTouches[i];
         if (!Object.prototype.hasOwnProperty.call(touchKeys, touch.identifier)) continue;
         handled = true;
-        var key = controlKeyForElement(document.elementFromPoint(touch.clientX, touch.clientY));
+        var key = forgivingKeyForPoint(touch.clientX, touch.clientY, touchKeys[touch.identifier]);
         if (touchKeys[touch.identifier] !== key) {
           touchKeys[touch.identifier] = key;
           pressPadKey(key);

@@ -939,9 +939,9 @@ body[data-theme="classic"] .canvas-overlay span { color: #b6db84; }
 .console-bottom { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 8px 0; }
 .dpad {
   display: grid;
-  grid-template-columns: repeat(3, 44px);
-  grid-template-rows: repeat(3, 42px);
-  gap: 2px;
+  grid-template-columns: repeat(3, 50px);
+  grid-template-rows: repeat(3, 46px);
+  gap: 1px;
   flex: 0 0 auto;
 }
 .dpad-up { grid-area: 1 / 2; }
