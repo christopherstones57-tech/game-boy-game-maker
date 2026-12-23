@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#12140f">
   <meta name="description" content="Make a tiny Game Boy game with levels, music and sprites, preview it in your browser, and export a real 32 KB .gb ROM.">
   <title>Game Boy Game Maker</title>
-  <!-- v=13: bump this on every publish so a cached older copy is never run. -->
-  <link rel="stylesheet" href="styles.css?v=13">
+  <!-- v=15: bump this on every publish so a cached older copy is never run. -->
+  <link rel="stylesheet" href="styles.css?v=15">
     <link rel="icon" type="image/png" href="favicon.png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
 </head>
@@ -80,7 +80,7 @@
             <input id="titleInput" name="title" type="text" maxlength="15" value="BEAT CATCHER" autocomplete="off" spellcheck="false" aria-describedby="titleHelp">
             <span class="char-count" id="titleCount">12/15</span>
           </div>
-          <p class="field-help" id="titleHelp">Letters, numbers and basic punctuation. Shown on the title screen and in the ROM header.</p>
+          <p class="field-help" id="titleHelp">Letters, numbers and basic punctuation. Shown on the start screen and in the ROM header.</p>
 
           <div class="option-row">
             <fieldset class="option-group">
@@ -153,7 +153,7 @@
             </div>
             <span class="tag">40 × 14 tiles</span>
           </div>
-          <p class="field-help">Paint solid blocks, jump-through platforms, bouncy pads, ice, crumbling blocks, conveyor belts, notes, hazards, an exit, a game complete block, a start tile, elevator blocks that carry you up, down, left or right, animated spikes that pop up from the ground on a regular beat, three 16×16 background blocks (a house, a tree and a rock the hero runs freely in front of), and six kinds of enemy: walkers and sprinters pace the floor, chasers and hunters home in on you, flyers and bouncers sweep the air — and every moving enemy bounces off solid blocks. <strong>Start</strong> is where the hero enters; reach the <strong>Exit</strong> to finish the level, or touch the <strong>Game complete</strong> block to end the game with a GAME COMPLETE screen. Each level is 40 tiles wide — twice the 20-tile screen — and the view scrolls sideways to follow the hero once they pass the centre. Ice slides you one extra tile when you let go, crumble blocks break underfoot, and belts carry you left or right while you stand still. Zoom in and use the scroll bars or Pan to work on a small area. <strong>Draw wall border</strong> fills the top, bottom and both side edges of the current level with solid blocks, so the hero cannot walk or jump off the play area.</p>
+          <p class="field-help">Paint solid blocks, jump-through platforms, bouncy pads, ice, crumbling blocks, conveyor belts, notes, hazards, an exit, a game complete block, a start tile, elevator blocks that carry you up, down, left or right, animated spikes that pop up from the ground on a regular beat, eight 16×16 background blocks (a house, a tree, a rock, a castle, a hill, a bush, a fence and a cloud the hero runs freely in front of), and six kinds of enemy: walkers and sprinters pace the floor, chasers and hunters home in on you, flyers and bouncers sweep the air — and every moving enemy bounces off solid blocks. <strong>Start</strong> is where the hero enters; reach the <strong>Exit</strong> to finish the level, or touch the <strong>Game complete</strong> block to end the game with a GAME COMPLETE screen. Each level is 40 tiles wide — twice the 20-tile screen — and the view scrolls sideways to follow the hero once they pass the centre. Ice slides you one extra tile when you let go, crumble blocks break underfoot, and belts carry you left or right while you stand still. Zoom in and use the scroll bars or Pan to work on a small area. <strong>Draw wall border</strong> fills the top, bottom and both side edges of the current level with solid blocks, so the hero cannot walk or jump off the play area.</p>
 
           <div class="level-tabs" id="levelTabs" role="tablist" aria-label="Choose a level"></div>
           <div class="zoom-row">
@@ -286,7 +286,7 @@
             </div>
             <button class="text-btn" id="resetArtBtn" type="button">Reset art</button>
           </div>
-          <p class="field-help">Choose a hero frame, an enemy frame, a world block or a 16×16 background block, then paint its pixels. The hero — and the tall 8×16 hero — walk through three animation frames; the shared enemy, bouncer, sprinter and hunter each have two. Block tiles become the level map graphics. The background house, tree and rock are 16×16 scenery the hero and enemies pass freely in front of. <strong>Erase selected art</strong> clears whichever frame or tile is chosen, and <strong>Fill selected art</strong> fills it with the primary ink.</p>
+          <p class="field-help">Choose a hero frame, an enemy frame, a world block or a 16×16 background block, then paint its pixels. The hero — and the tall 8×16 hero — walk through three animation frames; the shared enemy, bouncer, sprinter and hunter each have two. Block tiles become the level map graphics. The background blocks — house, tree, rock, castle, hill, bush, fence and cloud — are 16×16 scenery the hero and enemies pass freely in front of. <strong>Erase selected art</strong> clears whichever frame or tile is chosen, and <strong>Fill selected art</strong> fills it with the primary ink.</p>
 
           <label class="field-label" for="artAsset">Editing</label>
           <select id="artAsset" class="art-select" aria-describedby="artHelp"></select>
@@ -328,7 +328,7 @@
             <div class="screen-frame">
               <canvas id="previewCanvas" width="160" height="144" aria-label="Playable preview of your Game Boy levels"></canvas>
               <div class="canvas-overlay" id="canvasOverlay">
-                <span>TAP START TO PLAY</span>
+                <span>PRESS START TO PLAY</span>
               </div>
             </div>
             <div class="console-bottom">
@@ -439,14 +439,14 @@
             <li><span>2</span><div><strong>Hear it.</strong> The browser preview plays the same melody, bass line and blips through Web Audio while you jump through your levels.</div></li>
             <li><span>3</span><div><strong>Take it.</strong> Export a 32 KB ROM with a valid battery-backed header, your 17 levels, animated hero and enemies, interrupt-driven sound, sprites and the same game logic.</div></li>
           </ol>
-          <p class="field-help">In the game: left/right moves and A jumps. Collect notes for score, avoid hazards and enemies, and reach the exit to advance. Elevator blocks carry you between their two stops and reverse when blocked; spike blocks pop up and drop back down on a regular beat, so time your run. Touch a Game complete block to end the game with GAME COMPLETE. Three hits and the game is over with a GAME OVER screen that stays up for 5 seconds before the title returns; clear all 17 levels to win. Your best score is saved in cartridge RAM and shown on the title and game-over screens.</p>
+          <p class="field-help">In the game: left/right moves and A jumps. Collect notes for score, avoid hazards and enemies, and reach the exit to advance. Elevator blocks carry you between their two stops and reverse when blocked; spike blocks pop up and drop back down on a regular beat, so time your run. Touch a Game complete block to end the game with GAME COMPLETE. Three hits and the game is over with a GAME OVER screen that stays up for 5 seconds before the start screen returns; clear all 17 levels to win. Your best score is saved in cartridge RAM and shown on the start and game-over screens.</p>
         </div>
       </section>
     </div>
   </main>
 
   <footer>
-    <span>GBM-1 · build 13 · built in your browser</span>
+    <span>GBM-1 · build 15 · built in your browser</span>
     <span>No uploads. No accounts. Just a ROM.</span>
   </footer>
 
@@ -475,11 +475,11 @@
     });
   </script>
 
-  <script src="js/font8x8.js?v=13" defer></script>
-  <script src="js/gbasm.js?v=13" defer></script>
-  <script src="js/game-model.js?v=13" defer></script>
-  <script src="js/rom-builder.js?v=13" defer></script>
-  <script src="js/audio-preview.js?v=13" defer></script>
-  <script src="js/app.js?v=13" defer></script>
+  <script src="js/font8x8.js?v=15" defer></script>
+  <script src="js/gbasm.js?v=15" defer></script>
+  <script src="js/game-model.js?v=15" defer></script>
+  <script src="js/rom-builder.js?v=15" defer></script>
+  <script src="js/audio-preview.js?v=15" defer></script>
+  <script src="js/app.js?v=15" defer></script>
 </body>
 </html>

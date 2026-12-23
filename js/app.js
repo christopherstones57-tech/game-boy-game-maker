@@ -66,7 +66,12 @@
     { key: 'spikesUp', label: 'Spikes raised', block: true },
     { key: 'bgHouse', label: 'Background house (16×16)', size: 16, background: true },
     { key: 'bgTree', label: 'Background tree (16×16)', size: 16, background: true },
-    { key: 'bgRock', label: 'Background rock (16×16)', size: 16, background: true }
+    { key: 'bgRock', label: 'Background rock (16×16)', size: 16, background: true },
+    { key: 'bgCastle', label: 'Background castle (16×16)', size: 16, background: true },
+    { key: 'bgHill', label: 'Background hill (16×16)', size: 16, background: true },
+    { key: 'bgBush', label: 'Background bush (16×16)', size: 16, background: true },
+    { key: 'bgFence', label: 'Background fence (16×16)', size: 16, background: true },
+    { key: 'bgCloud', label: 'Background cloud (16×16)', size: 16, background: true }
   ];
   var bgCanvas = null;
   var bgCtx = null;
@@ -1477,6 +1482,11 @@
     chips[GBM.Model.BG_BLOCK_CODE_BASE] = 'H';
     chips[GBM.Model.BG_BLOCK_CODE_BASE + 4] = 'T';
     chips[GBM.Model.BG_BLOCK_CODE_BASE + 8] = 'R';
+    chips[GBM.Model.BG_BLOCK_CODE_BASE + 12] = '♜';
+    chips[GBM.Model.BG_BLOCK_CODE_BASE + 16] = '△';
+    chips[GBM.Model.BG_BLOCK_CODE_BASE + 20] = '♣';
+    chips[GBM.Model.BG_BLOCK_CODE_BASE + 24] = '╫';
+    chips[GBM.Model.BG_BLOCK_CODE_BASE + 28] = '☁';
     for (var b = 0; b < brushes.length; b++) {
       var brush = brushes[b];
       var btn = document.createElement('button');
@@ -1694,11 +1704,11 @@
           var liftInfo = GBM.Model.decodeElevator(code);
           var liftDir = GBM.Model.ELEVATOR_DIRS[liftInfo.dir] || GBM.Model.ELEVATOR_DIRS[0];
           ctx.fillStyle = 'rgba(10, 13, 8, 0.82)';
-          ctx.fillRect(x + 1, y + 1, 14, 9);
+          ctx.fillRect(x * 16 + 1, y * 16 + 1, 14, 9);
           ctx.fillStyle = '#e6e2cc';
           ctx.font = 'bold 8px monospace';
           ctx.textBaseline = 'top';
-          ctx.fillText(ELEVATOR_ARROW_CHARS[liftDir.key] + String(liftInfo.dist), x + 2, y + 1);
+          ctx.fillText(ELEVATOR_ARROW_CHARS[liftDir.key] + String(liftInfo.dist), x * 16 + 2, y * 16 + 1);
         }
         else if (code === GBM.Model.SPIKE_CODE) drawLevelTile(ctx, GBM.Model.SPIKE_TILE, x, y);
         else if (GBM.Model.isBgBlockCode(code)) drawLevelTile(ctx, GBM.Model.LEVEL_BG_TILES[code], x, y);
@@ -2040,17 +2050,17 @@
     }
     lines.push('4. Avoid hazards and enemies: each hit costs one of 3 lives and returns you to Start with a lower blip.');
     lines.push('5. Reach the Exit to load the next level, or touch a Game complete block to end the game with GAME COMPLETE. Clear all ' + GBM.Model.LEVEL_COUNT + ' levels to win; press A or START to replay.');
-    lines.push('6. Lose your last life to see the GAME OVER screen with your score and best: it stays up for 5 seconds, then returns to the title.');
+    lines.push('6. Lose your last life to see the GAME OVER screen with your score and best: it stays up for 5 seconds, then returns to the start screen.');
     lines.push('');
     lines.push('ROM CHECK');
     lines.push('1. Export the .gb and load it in a Game Boy emulator or flash cart.');
-    lines.push('2. The title screen plays the tune. Press START / A to begin.');
+    lines.push('2. The start screen shows PRESS START TO PLAY and plays the tune. Press START / A to begin.');
     lines.push('3. Left/right moves, A jumps. Collect notes, avoid hazards and enemies, and reach the Exit.');
     if (model.canShoot) {
       lines.push('   B fires a shot in the direction the hero last walked; it stops at solid blocks and clears the enemy it hits.');
     }
     lines.push('4. Noise SFX on note pickups and hits. Melody and bass continue until game over.');
-    lines.push('5. Lose your last life to see the GAME OVER screen for 5 seconds, then the title returns and the tune starts again.');
+    lines.push('5. Lose your last life to see the GAME OVER screen for 5 seconds, then the start screen returns and the tune starts again.');
     lines.push('');
     lines.push('BUILD CHECKS');
     if (result) {
@@ -2927,8 +2937,7 @@
         row2 = drawWinRow2();
       }
     } else {
-      row1 = drawTitleRow1();
-      row2 = model.statusTitle;
+      row1 = drawTitleRow1(); // the start prompt is drawn above the controls row
     }
 
     drawTileRow(row0, 0);
@@ -2944,6 +2953,7 @@
       drawLevelMap();
     }
     drawTileRow(model.controlsRow, 17);
+    if (game.mode === 'title') drawTileRow(model.statusTitle, 15); // PRESS START TO PLAY
 
     bgDirty = false;
   }
@@ -3018,8 +3028,8 @@
           drawSprite(model.bulletGrid, sx, model.layout.playfieldY + game.bullet.y * 8);
         }
       }
-    } else if (game.mode === 'over' && !game.win) {
-      // static hero in the centre of the GAME OVER screen, feet on the same line
+    } else if ((game.mode === 'over' && !game.win) || game.mode === 'title') {
+      // static hero in the centre of the start and GAME OVER screens, feet on the same line
       if (model.heroTall) {
         drawSprite(model.art[TALL_HERO_FRAMES[0]], 76, 60);
       } else {
@@ -3046,8 +3056,8 @@
         dom.canvasOverlay.classList.add('hidden'); // the GAME OVER screen carries its own PLEASE WAIT row
       }
     } else {
-      dom.canvasOverlay.classList.remove('hidden');
-      dom.canvasOverlay.firstElementChild.textContent = 'TAP START TO PLAY';
+      // The start screen draws its own PRESS START TO PLAY prompt.
+      dom.canvasOverlay.classList.add('hidden');
     }
   }
 
@@ -3059,7 +3069,7 @@
     } else if (game.mode === 'over') {
       dom.previewCaption.textContent = game.win
         ? 'Game complete! Press A or START to play again. Music is off until you restart.'
-        : 'Game over! The GAME OVER screen stays up for 5 seconds, then the title returns with the tune.';
+        : 'Game over! The GAME OVER screen stays up for 5 seconds, then the start screen returns with the tune.';
     } else {
       dom.previewCaption.textContent = 'Press START / A to begin. Sound unlocks after that tap. Left/right moves, A jumps,' + (fire ? ' B fires,' : '') + ' and the goal is the exit.';
     }

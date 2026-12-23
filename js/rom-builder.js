@@ -28,8 +28,8 @@
     world_tiles: 0x69EC,
     actor_tiles: 0x6ACC,
     bg_tiles: 0x6B7C,
-    bullet_tile: 0x6C3C,
-    tall_hero_tiles: 0x6C4C,
+    bullet_tile: 0x6D7C,
+    tall_hero_tiles: 0x6D8C,
     level_maps: 0x3600,
     level_starts: 0x5B30,
     level_enemies: 0x5B52
@@ -44,7 +44,8 @@
   var CRUMBLE_FRAMES = 45; // frames a crumble block holds underfoot before breaking
   var ELEV_DATA = 0xC480; // 8 elevator slots in parallel arrays (dir, dist, x, y, offset, sign)
   var ELEV_SLOTS = 8;
-  // VRAM addresses for the new world tiles (14 world tiles at 0x83C0, actors at 0x84A0, background blocks at 0x8540).
+  // VRAM addresses for the new world tiles (14 world tiles at 0x83C0, actors at
+  // 0x84A0, and the eight 16x16 background blocks at 0x8550).
   var WORLD_TILE_VRAM = 0x83C0;
   var ACTOR_TILE_VRAM = 0x8000 + (GBM.Model.LEVEL_TILE_BASE + GBM.Model.WORLD_TILE_COUNT) * 16;
   var BG_TILE_VRAM = 0x8000 + GBM.Model.BG_TILE_BASE * 16;
@@ -258,7 +259,15 @@
     log.push('Shooting: ' + (model.canShoot ? 'B fires one shot at a time, in the direction the hero last walked' : 'off (A jumps only)'));
     log.push('Hero sprite: ' + (model.heroTall ? 'tall 8x16, two sprites, three walk frames; shots leave the hero row' : 'standard 8x8, three walk frames'));
     log.push('Sound: NR52 power, NR50/NR51 mix, pulse 1 melody, pulse 2 bass, noise ch4 SFX');
-    log.push('Tiles: world tiles 60-73, hero frames 74-76, enemy frames 77-84, background blocks 85-96, shot 97, tall hero 98-103, OAM shadow at 0xC100');
+    var heroBase = GBM.Model.LEVEL_TILE_BASE + GBM.Model.WORLD_TILE_COUNT;
+    var enemyBase = heroBase + 3;
+    log.push('Tiles: world tiles ' + GBM.Model.LEVEL_TILE_BASE + '-' + (heroBase - 1) +
+      ', hero frames ' + heroBase + '-' + (heroBase + 2) +
+      ', enemy frames ' + enemyBase + '-' + (enemyBase + 7) +
+      ', background blocks ' + GBM.Model.BG_TILE_BASE + '-' + (GBM.Model.BG_TILE_BASE + GBM.Model.BG_TILE_COUNT - 1) +
+      ', shot ' + GBM.Model.BULLET_TILE +
+      ', tall hero ' + GBM.Model.TALL_HERO_TILE_BASE + '-' + (GBM.Model.TALL_HERO_TILE_BASE + GBM.Model.TALL_HERO_TILE_COUNT - 1) +
+      ', OAM shadow at 0xC100');
     log.push('Save: best score in battery-backed SRAM at 0xA000-0xA004 (magic, BCD digits, checksum)');
     log.push('Header checksum: 0x' + hex2(rom[0x14D]));
     log.push('Global checksum: 0x' + hex4(rom[0x14E] * 256 + rom[0x14F]));
@@ -2386,7 +2395,7 @@
     code.ld_bc_nn(512); // rows 1..16
     code.call('FillZero');
     copyBlock('row1_title', 0x9820, 20);
-    copyBlock('status_title', 0x9840, 20);
+    copyBlock('status_title', 0x99E0, 20); // row 15: PRESS START TO PLAY
     copyBlock('controls_row', 0x9A20, 20);
     code.call('ShowTitleBest');
     code.xor_r(R.A);
@@ -2538,6 +2547,8 @@
     code.label('RenderSprites');
     code.ld_de_nn(0xC100);
     lda(V.GAME_STATE);
+    code.cp_n(0);
+    code.jp('RenderOverHero', 'z'); // static hero in the centre of the start screen
     code.cp_n(1);
     code.jp('RenderPlayingHero', 'z');
     code.cp_n(3);
@@ -2621,7 +2632,7 @@
     }
     code.jp('RenderEnemies');
 
-    // Static hero in the centre of the GAME OVER screen.
+    // Static hero in the centre of the start and GAME OVER screens.
     code.label('RenderOverHero');
     if (model.heroTall) {
       code.ld_de_nn(0xC100);

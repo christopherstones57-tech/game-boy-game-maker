@@ -85,10 +85,10 @@
   var SPIKE_PERIOD = 120; // frames in one down + up cycle
   var SPIKE_UP_AT = 60; // frame in the cycle when the spikes pop up
 
-  // Three 16x16 background blocks (2x2 tiles each) that the hero and enemies
-  // pass freely in front of. Codes 52..63 hold the four quadrant tiles.
+  // Eight 16x16 background blocks (2x2 tiles each) that the hero and enemies
+  // pass freely in front of. Codes 52..83 hold the four quadrant tiles.
   var BG_BLOCK_CODE_BASE = SPIKE_CODE + 1; // 52
-  var BG_BLOCK_COUNT = 3;
+  var BG_BLOCK_COUNT = 8;
   var BG_TILE_COUNT = BG_BLOCK_COUNT * 4;
 
   function bgBlockCode(block, quadrant) {
@@ -136,7 +136,7 @@
   // 6 exit, 7 start, 8 walker, 9 flyer, 10 chaser,
   // 11 ice, 12 crumble, 13 belt right, 14 belt left, 15 game complete,
   // 16 bouncer, 17 sprinter, 18 hunter, 19..50 elevators (dir + distance),
-  // 51 animated spikes, 52..63 three 16x16 background blocks (2x2 tiles each).
+  // 51 animated spikes, 52..83 eight 16x16 background blocks (2x2 tiles each).
   var LEVEL_BRUSHES = [
     { code: 0, label: 'Empty' },
     { code: 1, label: 'Solid' },
@@ -160,7 +160,12 @@
     { code: SPIKE_CODE, label: 'Spikes' },
     { code: BG_BLOCK_CODE_BASE, label: 'Back house' },
     { code: BG_BLOCK_CODE_BASE + 4, label: 'Back tree' },
-    { code: BG_BLOCK_CODE_BASE + 8, label: 'Back rock' }
+    { code: BG_BLOCK_CODE_BASE + 8, label: 'Back rock' },
+    { code: BG_BLOCK_CODE_BASE + 12, label: 'Back castle' },
+    { code: BG_BLOCK_CODE_BASE + 16, label: 'Back hill' },
+    { code: BG_BLOCK_CODE_BASE + 20, label: 'Back bush' },
+    { code: BG_BLOCK_CODE_BASE + 24, label: 'Back fence' },
+    { code: BG_BLOCK_CODE_BASE + 28, label: 'Back cloud' }
   );
 
   function enemyBrushForCode(code) {
@@ -190,7 +195,7 @@
   var SPIKE_TILE = LEVEL_TILE_BASE + 13; // 73
   var WORLD_TILE_COUNT = 14; // solid, platform, bouncy, note, hazard, exit, ice, crumble, belt right, belt left, game complete, elevator, spikes down, spikes up
   var ACTOR_TILE_COUNT = 11; // hero A/B/C, shared enemy A/B, bouncer A/B, sprinter A/B, hunter A/B
-  var BG_TILE_BASE = LEVEL_TILE_BASE + WORLD_TILE_COUNT + ACTOR_TILE_COUNT; // 85..96
+  var BG_TILE_BASE = LEVEL_TILE_BASE + WORLD_TILE_COUNT + ACTOR_TILE_COUNT; // 85..116
   var LEVEL_BG_TILES = [0, 60, 61, 62, 63, 64, 65, 0, 0, 0, 0, 66, 67, 68, 69, 70, 0, 0, 0];
   for (var levelTileCode = ELEVATOR_CODE_BASE; levelTileCode < SPIKE_CODE; levelTileCode++) {
     LEVEL_BG_TILES[levelTileCode] = ELEVATOR_TILE;
@@ -505,6 +510,23 @@
         if (index >= 13) set(4, 4, 16); // extra bouncer
       }
     }
+
+    // New background scenery on the later levels: castle, hill, bush, fence
+    // and cloud, alongside the starter level's house, tree and rock.
+    if (index === 1) {
+      setBgBlock(18, 11, 3); // castle
+      setBgBlock(18, 3, 7); // cloud
+    } else if (index === 2) {
+      setBgBlock(18, 11, 4); // hill
+    } else if (index === 3) {
+      setBgBlock(18, 11, 5); // bush
+    } else if (index === 4) {
+      setBgBlock(18, 11, 6); // fence
+    } else if (index >= 5) {
+      var bgPick = (index - 5) % 5;
+      if (bgPick === 4) setBgBlock(18, 3, 7); // cloud
+      else setBgBlock(18, 11, 3 + bgPick); // castle, hill, bush or fence
+    }
     return level;
   }
 
@@ -618,6 +640,111 @@
       [0, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 0, 0],
       [0, 0, 1, 1, 2, 2, 2, 2, 2, 2, 2, 1, 1, 0, 0, 0],
       [0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0]
+    ];
+  }
+
+  function defaultBgCastleGrid() {
+    return [
+      [0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0],
+      [0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0],
+      [0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0],
+      [0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0],
+      [0, 1, 2, 3, 3, 2, 2, 2, 2, 2, 2, 3, 3, 2, 1, 0],
+      [0, 1, 2, 3, 3, 2, 2, 2, 2, 2, 2, 3, 3, 2, 1, 0],
+      [0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0],
+      [0, 1, 2, 1, 2, 2, 1, 2, 2, 1, 2, 2, 1, 2, 1, 0],
+      [0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0],
+      [0, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 0],
+      [0, 1, 2, 2, 2, 1, 3, 3, 3, 3, 1, 2, 2, 2, 1, 0],
+      [0, 1, 2, 2, 2, 1, 3, 3, 3, 3, 1, 2, 2, 2, 1, 0],
+      [0, 1, 2, 2, 2, 1, 3, 3, 3, 3, 1, 2, 2, 2, 1, 0],
+      [0, 1, 2, 2, 2, 1, 3, 3, 3, 3, 1, 2, 2, 2, 1, 0],
+      [0, 1, 1, 1, 1, 1, 3, 3, 3, 3, 1, 1, 1, 1, 1, 0],
+      [0, 1, 1, 1, 1, 1, 3, 3, 3, 3, 1, 1, 1, 1, 1, 0]
+    ];
+  }
+
+  function defaultBgHillGrid() {
+    return [
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 1, 1, 2, 2, 2, 2, 1, 1, 0, 0, 0, 0],
+      [0, 0, 0, 1, 1, 2, 2, 3, 3, 2, 2, 1, 1, 0, 0, 0],
+      [0, 0, 1, 1, 2, 2, 3, 3, 3, 3, 2, 2, 1, 1, 0, 0],
+      [0, 0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
+      [0, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 0],
+      [0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0],
+      [0, 1, 2, 2, 3, 2, 2, 2, 2, 2, 2, 3, 2, 2, 1, 0],
+      [0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0],
+      [0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0],
+      [0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0],
+      [0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0],
+      [0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0]
+    ];
+  }
+
+  function defaultBgBushGrid() {
+    return [
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 1, 1, 2, 2, 2, 2, 1, 1, 0, 0, 0, 0],
+      [0, 0, 0, 1, 1, 2, 3, 2, 2, 3, 2, 1, 1, 0, 0, 0],
+      [0, 0, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 0, 0],
+      [0, 0, 1, 2, 2, 3, 2, 2, 2, 2, 3, 2, 2, 1, 0, 0],
+      [0, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 0],
+      [0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0],
+      [0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0],
+      [0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0],
+      [0, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 0],
+      [0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0],
+      [0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0]
+    ];
+  }
+
+  function defaultBgFenceGrid() {
+    return [
+      [0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 0],
+      [0, 0, 1, 2, 0, 0, 0, 1, 2, 0, 0, 0, 1, 2, 0, 0],
+      [0, 0, 1, 2, 0, 0, 0, 1, 2, 0, 0, 0, 1, 2, 0, 0],
+      [0, 0, 1, 2, 0, 0, 0, 1, 2, 0, 0, 0, 1, 2, 0, 0],
+      [0, 0, 1, 2, 0, 0, 0, 1, 2, 0, 0, 0, 1, 2, 0, 0],
+      [1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [0, 0, 1, 2, 0, 0, 0, 1, 2, 0, 0, 0, 1, 2, 0, 0],
+      [0, 0, 1, 2, 0, 0, 0, 1, 2, 0, 0, 0, 1, 2, 0, 0],
+      [0, 0, 1, 2, 0, 0, 0, 1, 2, 0, 0, 0, 1, 2, 0, 0],
+      [1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [0, 0, 1, 2, 0, 0, 0, 1, 2, 0, 0, 0, 1, 2, 0, 0],
+      [0, 0, 1, 2, 0, 0, 0, 1, 2, 0, 0, 0, 1, 2, 0, 0],
+      [0, 0, 1, 2, 0, 0, 0, 1, 2, 0, 0, 0, 1, 2, 0, 0],
+      [0, 0, 1, 2, 0, 0, 0, 1, 2, 0, 0, 0, 1, 2, 0, 0]
+    ];
+  }
+
+  function defaultBgCloudGrid() {
+    return [
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 1, 1, 2, 2, 2, 2, 1, 1, 0, 0, 0, 0],
+      [0, 0, 0, 1, 1, 2, 2, 3, 3, 2, 2, 1, 1, 0, 0, 0],
+      [0, 0, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 0, 0],
+      [0, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 0],
+      [0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0],
+      [0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0],
+      [0, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 0],
+      [0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     ];
   }
 
@@ -863,7 +990,12 @@
       ],
       bgHouse: defaultBgHouseGrid(),
       bgTree: defaultBgTreeGrid(),
-      bgRock: defaultBgRockGrid()
+      bgRock: defaultBgRockGrid(),
+      bgCastle: defaultBgCastleGrid(),
+      bgHill: defaultBgHillGrid(),
+      bgBush: defaultBgBushGrid(),
+      bgFence: defaultBgFenceGrid(),
+      bgCloud: defaultBgCloudGrid()
     };
   }
 
@@ -875,7 +1007,7 @@
       var name = names[i];
       out[name] = rawArt && rawArt[name] ? cloneGrid(rawArt[name]) : def[name];
     }
-    var bgNames = ['bgHouse', 'bgTree', 'bgRock'];
+    var bgNames = ['bgHouse', 'bgTree', 'bgRock', 'bgCastle', 'bgHill', 'bgBush', 'bgFence', 'bgCloud'];
     for (var b = 0; b < bgNames.length; b++) {
       var bgName = bgNames[b];
       out[bgName] = rawArt && rawArt[bgName] ? cloneGridSize(rawArt[bgName], 16) : def[bgName];
@@ -937,7 +1069,7 @@
 
   function makeBgTiles(art) {
     var font = GBM.font;
-    var names = ['bgHouse', 'bgTree', 'bgRock'];
+    var names = ['bgHouse', 'bgTree', 'bgRock', 'bgCastle', 'bgHill', 'bgBush', 'bgFence', 'bgCloud'];
     var out = new Uint8Array(BG_TILE_COUNT * 16);
     for (var b = 0; b < names.length; b++) {
       var grid = art[names[b]];
@@ -1097,7 +1229,7 @@
       fontTiles.set(font.glyphToTileBytes(ch), t * 16);
     }
 
-    var statusTitle = font.rowTiles('PRESS START', 'center', 20);
+    var statusTitle = font.rowTiles('PRESS START TO PLAY', 'center', 20);
     var statusPlay = font.rowTiles('SCORE 000 LIVES 3', 'left', 20);
     var row1Title = font.rowTiles('BEST 000', 'center', 20);
     var row1Level = font.rowTiles('LEVEL 1', 'center', 20);
@@ -1118,7 +1250,7 @@
     }
     putRow(0, titleRow);
     putRow(1, row1Title);
-    putRow(2, statusTitle);
+    putRow(15, statusTitle);
     putRow(17, controlsRow);
 
     return {
