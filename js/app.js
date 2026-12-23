@@ -591,6 +591,7 @@
     dom.panToggleBtn = $('panToggleBtn');
     dom.levelPalette = $('levelPalette');
     dom.levelStatus = $('levelStatus');
+    dom.levelBorderBtn = $('levelBorderBtn');
     dom.levelResetBtn = $('levelResetBtn');
     dom.levelClearBtn = $('levelClearBtn');
     dom.elevatorDirControl = $('elevatorDirControl');
@@ -817,6 +818,20 @@
       renderBassGrid();
       refreshModel();
       toast('Bass triggers cleared. Switch steps back on to bring the bass in.');
+    });
+
+    dom.levelBorderBtn.addEventListener('click', function () {
+      var level = state.levels[state.levelIndex];
+      var lastX = GBM.Model.LEVEL_WIDTH - 1;
+      var lastY = GBM.Model.LEVEL_HEIGHT - 1;
+      for (var y = 0; y <= lastY; y++) {
+        for (var x = 0; x <= lastX; x++) {
+          if (x === 0 || y === 0 || x === lastX || y === lastY) level[y][x] = 1;
+        }
+      }
+      renderLevelEditor();
+      refreshModel();
+      toast('Solid wall border drawn around level ' + (state.levelIndex + 1) + '.');
     });
 
     dom.levelResetBtn.addEventListener('click', function () {
