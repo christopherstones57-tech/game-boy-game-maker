@@ -8,14 +8,14 @@ The game is live at <https://gamejolt.com/games/game-boy-game-maker/1133972> (Ea
 | --- | --- |
 | Game page | <https://gamejolt.com/games/game-boy-game-maker/1133972> (game ID `1133972`) |
 | Package | Game Boy Game Maker (`1167775`), free |
-| Release | `0.10.0`, published with a Browser **HTML** build at 1000×750 |
+| Release | `0.11.0`, published with a Browser **HTML** build at 1000×750 |
 | Maturity | All Ages |
 | Artwork | thumbnail, header and both 1280×720 in-context screenshots uploaded |
 | Repository | public: <https://github.com/christopherstones57-tech/game-boy-game-maker> |
 | Website link | points at the public FreeMilk site, <https://game-boy-game-maker-mzwp.freemilk.app> |
 | Repository secrets | `GAMEJOLT_GAME_ID` and `GAMEJOLT_PACKAGE_ID` set; `GJPUSH_TOKEN` still to add |
 
-Release `0.1.0` was uploaded in the Game Jolt dashboard from the ZIP the workflow builds, `0.2.0` the same way with the ZIP fetched from raw.githubusercontent.com, `0.3.0` (the larger dpad), `0.4.0` (elevators pass through platforms, notes and scenery, and painted elevators show their direction and distance), `0.5.0` (the two-tap Clear game option), `0.6.0` (the Draw wall border button that walls in the current level), `0.7.0` (the optional B fire button, in the preview and the exported ROM), `0.8.0` (the tall 8×16 hero option with three walk frames, shooting from the hero's own row), `0.9.0` (the tall hero switch that shows a live swatch, follows into the art editor and updates its help line) and `0.10.0` (option buttons that light up while pressed and switches restored on load) the same token-free way — see the procedure above. Adding `GJPUSH_TOKEN` as the third repository secret switches automatic uploads on for every future push to `main`. A GJPush token request was emailed to yariv@gamejolt.com from christopherstones57@gmail.com with the profile and game page links (a nudge was sent on the same thread the next day); paste the token into that secret when the reply arrives.
+Release `0.1.0` was uploaded in the Game Jolt dashboard from the ZIP the workflow builds, `0.2.0` the same way with the ZIP fetched from raw.githubusercontent.com, `0.3.0` (the larger dpad), `0.4.0` (elevators pass through platforms, notes and scenery, and painted elevators show their direction and distance), `0.5.0` (the two-tap Clear game option), `0.6.0` (the Draw wall border button that walls in the current level), `0.7.0` (the optional B fire button, in the preview and the exported ROM), `0.8.0` (the tall 8×16 hero option with three walk frames, shooting from the hero's own row), `0.9.0` (the tall hero switch that shows a live swatch, follows into the art editor and updates its help line), `0.10.0` (option buttons that light up while pressed and switches restored on load) and `0.11.0` (versioned script and stylesheet URLs, build 11 in the footer, so a cached older copy is never run) the same token-free way — see the procedure above. Adding `GJPUSH_TOKEN` as the third repository secret switches automatic uploads on for every future push to `main`. A GJPush token request was emailed to yariv@gamejolt.com from christopherstones57@gmail.com with the profile and game page links (a nudge was sent on the same thread the next day); paste the token into that secret when the reply arrives.
 
 ## What the workflow does
 
