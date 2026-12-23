@@ -1635,8 +1635,27 @@
     code.jr('WaitVramSafe', 'nc');
     code.ret();
 
+    // Carry set when world column C is on the 20-tile view (A = C - CAM_X,
+    // and a column left of the camera wraps high). Only world columns 0..31
+    // have BG cells of their own: columns 32..39 share the cells of columns
+    // 0..7, so a moving elevator or picked-up note at the far right painted
+    // its cell again 32 tiles to the left while the camera was on the left.
+    // The map shadow is updated either way; the camera draws the column
+    // from the shadow when it scrolls into view.
+    code.label('VramColumnVisible');
+    code.ld_a_c();
+    code.ld_r_r(R.E, R.A);
+    lda(V.CAM_X);
+    code.ld_r_r(R.D, R.A);
+    code.ld_a_e();
+    code.sub_r(R.D); // column - camera: negative wraps to 236..255
+    code.cp_n(GBM.Model.VIEW_WIDTH);
+    code.ret();
+
     // Clear the visible BG tile at (B = row, C = world column).
     code.label('ClearVramTile');
+    code.call('VramColumnVisible');
+    code.ret('nc');
     code.ld_a_b();
     code.ld_l_a();
     code.ld_r_n(R.H, 0);
@@ -1659,6 +1678,8 @@
     // Write a tile at (B = row, C = world column); A = BG tile index.
     code.label('SetVramTile');
     code.push_af();
+    code.call('VramColumnVisible');
+    code.jp('SetVramSkip', 'nc');
     code.ld_a_b();
     code.ld_l_a();
     code.ld_r_n(R.H, 0);
@@ -1677,6 +1698,9 @@
     code.call('WaitVramSafe');
     code.pop_af();
     code.ld_hl_a();
+    code.ret();
+    code.label('SetVramSkip');
+    code.pop_af();
     code.ret();
 
     // A = level tile code -> A = BG tile index (0 = empty).
