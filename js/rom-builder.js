@@ -1849,8 +1849,11 @@
     code.ldh_n_a(0x43); // SCX = camera * 8
     code.ret();
 
-    // Respawn: snap the camera back to the left end and restore any BG
-    // columns the 32-column ring window had overwritten.
+    // Respawn: snap the camera back to the left end and redraw the 32-column
+    // BG window from the map shadow. World columns 32..39 share the cells of
+    // columns 0..7, so any column the camera has scrolled over may still hold
+    // a far-right tile; redrawing all 32 columns clears those ghosts even when
+    // the hero respawns before scrolling all the way back to the left end.
     code.label('ResetCamera');
     lda(V.CAM_X);
     code.and_r(R.A);
@@ -1861,23 +1864,8 @@
     code.cp_n(144);
     code.jr('ResetCamWait', 'c');
     code.xor_r(R.A);
-    code.ldh_n_a(0x40); // LCD off while the window is restored
-    lda(V.CAM_X);
-    code.cp_n(13);
-    code.jp('ResetCamClear', 'c');
-    code.sub_n(12);
-    code.ld_r_r(R.C, R.A); // columns to restore (1..8)
-    code.xor_r(R.A);
-    code.ld_r_r(R.B, R.A); // world column 0
-    code.label('ResetCamCol');
-    code.ld_a_b();
-    code.push_bc();
-    code.call('DrawWorldColumn');
-    code.pop_bc();
-    code.inc_r(R.B);
-    code.dec_c();
-    code.jr('ResetCamCol', 'nz');
-    code.label('ResetCamClear');
+    code.ldh_n_a(0x40); // LCD off while the BG map is restored
+    code.call('CopyLevelToVram');
     code.xor_r(R.A);
     sta(V.CAM_X);
     code.ldh_n_a(0x43); // SCX = 0
@@ -1911,27 +1899,26 @@
 
     // Load LEVEL_INDEX: copy the map to VRAM + shadow and set the start tile.
     code.label('LoadLevel');
+    // HL = LEVEL_INDEX * 560 (stride = 14 rows * 40 columns). Done in 16 bits
+    // as level * 35 * 16 so every level, including levels 9..17, finds its
+    // own map instead of an 8-bit-shifted neighbour.
     lda(V.LEVEL_INDEX);
-    code.ld_r_r(R.H, R.A);
-    code.ld_r_n(R.L, 0); // HL = level * 256
-    code.add_hl_rr(2); // HL = level * 512
-    lda(V.LEVEL_INDEX);
-    code.sla_a();
-    code.sla_a();
-    code.sla_a();
-    code.sla_a();
-    code.sla_a(); // x32
-    code.ld_e_a();
-    code.ld_r_n(R.D, 0);
-    code.add_hl_rr(1); // HL += level * 32
-    lda(V.LEVEL_INDEX);
-    code.sla_a();
-    code.sla_a();
-    code.sla_a();
-    code.sla_a(); // x16
-    code.ld_e_a();
-    code.ld_r_n(R.D, 0);
-    code.add_hl_rr(1); // HL += level * 16 (total stride 560)
+    code.ld_r_r(R.L, R.A);
+    code.ld_r_n(R.H, 0); // HL = level
+    code.ld_r_r(R.D, R.H);
+    code.ld_r_r(R.E, R.L); // DE = level
+    code.add_hl_rr(2);
+    code.add_hl_rr(2);
+    code.add_hl_rr(2);
+    code.add_hl_rr(2);
+    code.add_hl_rr(2); // HL = level * 32
+    code.add_hl_rr(1);
+    code.add_hl_rr(1);
+    code.add_hl_rr(1); // HL = level * 35
+    code.add_hl_rr(2);
+    code.add_hl_rr(2);
+    code.add_hl_rr(2);
+    code.add_hl_rr(2); // HL = level * 560
     code.ld_de_nn('level_maps');
     code.add_hl_rr(1);
     code.push_hl();
@@ -2003,16 +1990,21 @@
     sta(V.PREV_SHOOT);
 
     // Load up to 8 enemy records for this level.
+    // HL = level_enemies + LEVEL_INDEX * 24, computed without 8-bit overflow
+    // so the later levels read their own enemy slots.
     lda(V.LEVEL_INDEX);
-    code.sla_a();
-    code.sla_a();
-    code.sla_a(); // x8
-    code.ld_r_r(R.B, R.A);
-    code.sla_a(); // x16
-    code.add_a_r(R.B); // x24
-    code.ld_r_r(R.E, R.A);
-    code.ld_r_n(R.D, 0);
-    code.ld_hl_nn('level_enemies');
+    code.ld_r_r(R.L, R.A);
+    code.ld_r_n(R.H, 0); // HL = level
+    code.ld_r_r(R.D, R.H);
+    code.ld_r_r(R.E, R.L); // DE = level
+    code.add_hl_rr(2);
+    code.add_hl_rr(2);
+    code.add_hl_rr(2); // HL = level * 8
+    code.ld_r_r(R.D, R.H);
+    code.ld_r_r(R.E, R.L); // DE = level * 8
+    code.add_hl_rr(2); // HL = level * 16
+    code.add_hl_rr(1); // HL = level * 24
+    code.ld_de_nn('level_enemies');
     code.add_hl_rr(1);
     code.ld_de_nn(ENEMY_DATA);
     code.ld_r_n(R.B, ENEMY_SLOTS);
