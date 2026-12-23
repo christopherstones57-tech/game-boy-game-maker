@@ -1,6 +1,6 @@
 # Game Jolt publishing
 
-The game is live at <https://gamejolt.com/games/game-boy-game-maker/1133972> (Early Access, All Ages). The repository is wired to build a browser build and upload it to Game Jolt from GitHub Actions.
+The game is live at <https://gamejolt.com/games/game-boy-game-maker/1133972> (Early Access, All Ages). The repository is wired to build a browser build and a standalone Windows exe and upload both to Game Jolt from GitHub Actions.
 
 ## Live on Game Jolt
 
@@ -11,6 +11,7 @@ The game is live at <https://gamejolt.com/games/game-boy-game-maker/1133972> (Ea
 | Release | `0.16.0`, published with a Browser **HTML** build at 1000×750 |
 | Maturity | All Ages |
 | Artwork | thumbnail, header and both 1280×720 in-context screenshots uploaded |
+| Windows exe | `GameBoyGameMaker-Windows.exe` built on every push; downloadable from the `windows-latest` GitHub Release, and uploaded to the same Game Jolt release as the browser build when the GJPush secrets are set |
 | Repository | public: <https://github.com/christopherstones57-tech/game-boy-game-maker> |
 | Website link | points at the public FreeMilk site, <https://game-boy-game-maker-mzwp.freemilk.app> |
 | Repository secrets | `GAMEJOLT_GAME_ID` and `GAMEJOLT_PACKAGE_ID` set; `GJPUSH_TOKEN` still to add |
@@ -19,15 +20,30 @@ Release `0.1.0` was uploaded in the Game Jolt dashboard from the ZIP the workflo
 
 ## What the workflow does
 
-`.github/workflows/gamejolt.yml` runs on every push to `main` and on **Actions → Publish to Game Jolt → Run workflow**:
+`.github/workflows/gamejolt.yml` runs on every push to `main` and on **Actions → Publish to Game Jolt → Run workflow**. It has three jobs:
 
-1. Regenerates the Game Jolt PNG artwork from the SVG sources in `artwork/` and commits any changes back to `main`.
-2. Builds `game-boy-game-maker-gamejolt.zip` from `index.html`, `styles.css`, `js/` and the icons.
-3. Commits the built ZIP into the repo at `gamejolt/game-boy-game-maker-gamejolt.zip.txt` (`[skip ci]` commit) so it can be fetched from raw.githubusercontent.com later — this is what makes the token-free upload below possible. The `.zip.txt` name is required: FreeMilk's web-app publisher refuses any repo file ending in `.zip`, and the ZIP's identity is restored when the browser build is uploaded.
-4. Attaches the browser ZIP and artwork PNGs to the workflow run as artifacts.
-5. When the repository secrets below are set, uploads the browser build to Game Jolt with Game Jolt's official [GJPush](https://github.com/gamejolt/cli) CLI.
+- **publish** (ubuntu) — the browser build:
+  1. Regenerates the Game Jolt PNG artwork from the SVG sources in `artwork/` and commits any changes back to `main`.
+  2. Builds `game-boy-game-maker-gamejolt.zip` from `index.html`, `styles.css`, `js/` and the icons.
+  3. Commits the built ZIP into the repo at `gamejolt/game-boy-game-maker-gamejolt.zip.txt` (`[skip ci]` commit) so it can be fetched from raw.githubusercontent.com later — this is what makes the token-free upload below possible. The `.zip.txt` name is required: FreeMilk's web-app publisher refuses any repo file ending in `.zip`, and the ZIP's identity is restored when the browser build is uploaded.
+  4. Attaches the browser ZIP and artwork PNGs to the workflow run as artifacts.
+- **windows** (windows-latest) — the standalone exe:
+  1. Renders `artwork/app-icon.svg` to `desktop/build/icon.png` with ImageMagick (the app icon embedded in the exe).
+  2. Installs Electron and electron-builder and builds `GameBoyGameMaker-Windows.exe` from `desktop/` as a portable exe (no installer). Only the root `index.html`, `styles.css`, `js/` and the icons are copied into the app.
+  3. Attaches the exe to the run as the `gamejolt-windows-build` artifact.
+  4. Creates or refreshes the `windows-latest` GitHub Release with the exe, so there is always a plain download link: <https://github.com/christopherstones57-tech/game-boy-game-maker/releases/tag/windows-latest>.
+- **upload** (ubuntu, runs after both): when the repository secrets below are set, downloads the browser ZIP and the exe and uploads both to the same Game Jolt release with Game Jolt's official [GJPush](https://github.com/gamejolt/cli) CLI. The browser ZIP goes first with `--browser` (creating the release); the exe follows without `--browser`, which is GJPush's downloadable desktop build mode — the `.exe` filename marks it as a Windows build. Game Jolt lets one release hold builds for several platforms, so the page keeps the in-browser play and gains the Windows download on the same release.
 
-The workflow stays green without secrets: it publishes the artifacts and prints a notice instead of failing.
+The workflow stays green without secrets: both builds are still made and attached as artifacts, and the upload job prints a notice instead of failing.
+
+## Windows standalone exe
+
+Every push builds `GameBoyGameMaker-Windows.exe` (about 100–120 MB, portable, no installation) on a Windows runner in GitHub Actions. The Electron shell in `desktop/` only opens the root `index.html`, `styles.css` and `js/` in a window, so the Web Audio preview, the saved project, the file inputs and the `.gb` export all behave as they do in the browser; saving the `.gb` opens a Save dialog. Projects and the best score are stored per Windows user.
+
+- **Automatic upload:** with the secrets set, the `upload` job attaches the exe to the same Game Jolt release as the browser build. Nothing needs to be set on the Game Jolt side.
+- **Manual upload (no token):** download the exe from the [`windows-latest` GitHub Release](https://github.com/christopherstones57-tech/game-boy-game-maker/releases/tag/windows-latest) or the `gamejolt-windows-build` artifact of the latest workflow run. In the Game Jolt dashboard open the release's edit page, use **Upload Downloadable Build**, pick the exe, tick **Windows**, and save the build. Keep it in the same release as the browser build so the page offers both.
+- The exe is not code-signed, so Windows shows an "Unknown publisher" SmartScreen warning on first run; players choose **More info → Run anyway**.
+- Local build (optional): `cd desktop && npm install && npm run build:win` writes the exe to `desktop/dist/`. The workflow renders the icon with ImageMagick; locally render `artwork/app-icon.svg` to a 512×512 `desktop/build/icon.png` first (for example `rsvg-convert -w 512 -h 512 -o desktop/build/icon.png artwork/app-icon.svg`). Without that PNG the build still works with Electron's default icon.
 
 ## Publishing a new release without the GJPush token (the proven browser path)
 
@@ -89,7 +105,7 @@ The studio is responsive and scrolls inside the embed. GJPush uploads the build 
 
 ## Manual fallback
 
-The primary token-free path is the section above. If raw.githubusercontent.com is unavailable, open the latest workflow run, download the `gamejolt-browser-build` artifact, and upload `game-boy-game-maker-gamejolt.zip` manually through the release's **Upload Browser Build** file input. This is how release `0.1.0` went live originally: after the ZIP is selected, fill in **Width** `1000` and **Height** `750`, click **Publish Release** and confirm, then publish the game page itself from the manage page's **Publish** button (it stays disabled until the Maturity rating is saved).
+The primary token-free paths are the section above (browser build) and the Windows standalone exe section (exe). If raw.githubusercontent.com is unavailable, open the latest workflow run, download the `gamejolt-browser-build` artifact, and upload `game-boy-game-maker-gamejolt.zip` manually through the release's **Upload Browser Build** file input. This is how release `0.1.0` went live originally: after the ZIP is selected, fill in **Width** `1000` and **Height** `750`, click **Publish Release** and confirm, then publish the game page itself from the manage page's **Publish** button (it stays disabled until the Maturity rating is saved).
 
 ## Listing copy
 
@@ -109,6 +125,7 @@ Draw 8×8 sprites and tiles, paint 17 wide scrolling platformer levels (twice th
 - `artwork/gamejolt-header.svg` → `artwork/gamejolt-header.png` (1280×320)
 - `artwork/gamejolt-screenshot-editor.svg` → `artwork/gamejolt-screenshot-editor.png` (1280×720)
 - `artwork/gamejolt-screenshot-play.svg` → `artwork/gamejolt-screenshot-play.png` (1280×720)
+- `artwork/app-icon.svg` → `desktop/build/icon.png` (512×512, rendered by the workflow on every push; the icon embedded in the Windows exe)
 
 Regenerate locally with [librsvg](https://gitlab.gnome.org/GNOME/librsvg):
 
@@ -117,4 +134,5 @@ rsvg-convert -o artwork/gamejolt-thumbnail.png artwork/gamejolt-thumbnail.svg
 rsvg-convert -o artwork/gamejolt-header.png artwork/gamejolt-header.svg
 rsvg-convert -o artwork/gamejolt-screenshot-editor.png artwork/gamejolt-screenshot-editor.svg
 rsvg-convert -o artwork/gamejolt-screenshot-play.png artwork/gamejolt-screenshot-play.svg
+mkdir -p desktop/build && rsvg-convert -w 512 -h 512 -o desktop/build/icon.png artwork/app-icon.svg
 ```

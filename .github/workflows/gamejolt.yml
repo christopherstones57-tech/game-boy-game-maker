@@ -29,6 +29,66 @@ env:
   GAMEJOLT_PACKAGE_ID: ${{ secrets.GAMEJOLT_PACKAGE_ID }}
 
 jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Render the Windows app icon
+        run: |
+          set -euo pipefail
+          mkdir -p desktop/build
+          MAGICK="$(command -v magick || true)"
+          if [ -z "$MAGICK" ]; then
+            MAGICK="$(find '/c/Program Files' '/c/Program Files (x86)' -maxdepth 3 -iname 'magick.exe' -print -quit 2>/dev/null || true)"
+          fi
+          if [ -n "$MAGICK" ]; then
+            "$MAGICK" -background none artwork/app-icon.svg -resize 512x512 desktop/build/icon.png
+            ls -l desktop/build/icon.png
+          else
+            echo "::warning::ImageMagick was not found; the exe will use Electron's default icon."
+          fi
+
+      - name: Install the desktop build tools
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+
+      - name: Build the standalone Windows exe
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          set -euo pipefail
+          npx electron-builder --win portable --publish never
+          ls -lh dist
+
+      - name: Upload the Windows exe as an action artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gamejolt-windows-build
+          path: desktop/dist/GameBoyGameMaker-Windows.exe
+          if-no-files-found: error
+
+      - name: Refresh the Windows download on GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view windows-latest >/dev/null 2>&1 || \
+            gh release create windows-latest \
+              --title "Game Boy Game Maker for Windows" \
+              --notes "The latest standalone Windows exe, built automatically from main on every push. Download the .exe below and double-click it - no install needed. It is the same game maker that runs in the browser, with the exported .gb ROM built in. Windows may show an Unknown publisher warning because the exe is not code-signed."
+          gh release upload windows-latest desktop/dist/GameBoyGameMaker-Windows.exe --clobber
+
   publish:
     runs-on: ubuntu-latest
     steps:
@@ -116,7 +176,23 @@ jobs:
           git commit -m "Refresh Game Jolt browser ZIP [skip ci]"
           git push origin HEAD:main
 
-      - name: Upload browser build to Game Jolt
+  upload:
+    needs: [windows, publish]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the browser ZIP artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: gamejolt-browser-build
+          path: dist
+
+      - name: Download the Windows exe artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: gamejolt-windows-build
+          path: dist/windows
+
+      - name: Upload the browser and Windows builds to Game Jolt
         if: env.GJPUSH_TOKEN != '' && env.GAMEJOLT_GAME_ID != '' && env.GAMEJOLT_PACKAGE_ID != ''
         run: |
           set -euo pipefail
@@ -136,6 +212,9 @@ jobs:
           fi
           chmod +x "$GJPUSH_BIN"
           "$GJPUSH_BIN" --version
+          ls -lh dist/game-boy-game-maker-gamejolt.zip dist/windows/GameBoyGameMaker-Windows.exe
+          # The browser build goes first (--browser) and creates the release;
+          # the Windows exe then joins the same release as a desktop build.
           "$GJPUSH_BIN" \
             --token="$GJPUSH_TOKEN" \
             --game="$GAMEJOLT_GAME_ID" \
@@ -144,6 +223,13 @@ jobs:
             --browser \
             --no-resume \
             dist/game-boy-game-maker-gamejolt.zip
+          "$GJPUSH_BIN" \
+            --token="$GJPUSH_TOKEN" \
+            --game="$GAMEJOLT_GAME_ID" \
+            --package="$GAMEJOLT_PACKAGE_ID" \
+            --release="$GAMEJOLT_RELEASE" \
+            --no-resume \
+            dist/windows/GameBoyGameMaker-Windows.exe
 
       - name: Note missing Game Jolt secrets
         if: env.GJPUSH_TOKEN == '' || env.GAMEJOLT_GAME_ID == '' || env.GAMEJOLT_PACKAGE_ID == ''
@@ -152,4 +238,4 @@ jobs:
           for name in GJPUSH_TOKEN GAMEJOLT_GAME_ID GAMEJOLT_PACKAGE_ID; do
             if [ -z "${!name}" ]; then missing="$missing $name"; fi
           done
-          echo "::notice::Missing Game Jolt repository secrets:$missing. Add them in Settings → Secrets and variables → Actions (see GAMEJOLT.md) to enable automatic Game Jolt uploads. The browser ZIP and artwork are attached to this run as artifacts."
+          echo "::notice::Missing Game Jolt repository secrets:$missing. Add them in Settings → Secrets and variables → Actions (see GAMEJOLT.md) to enable automatic Game Jolt uploads of the browser build and the Windows exe. The browser ZIP, the Windows exe and the artwork are attached to this run as artifacts, and the latest exe is also on the windows-latest GitHub Release."

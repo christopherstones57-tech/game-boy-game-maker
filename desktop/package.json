@@ -1,0 +1,52 @@
+{
+  "name": "game-boy-game-maker",
+  "productName": "Game Boy Game Maker",
+  "version": "0.16.0",
+  "description": "Make a tiny Game Boy game, preview it, and export a real 32 KB .gb ROM.",
+  "author": "Stonky73",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win portable --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "app.freemilk.gameboygamemaker",
+    "productName": "Game Boy Game Maker",
+    "artifactName": "GameBoyGameMaker-Windows.${ext}",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "..",
+        "to": "web",
+        "filter": [
+          "index.html",
+          "styles.css",
+          "favicon.png",
+          "apple-touch-icon.png",
+          "js/**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    }
+  }
+}
