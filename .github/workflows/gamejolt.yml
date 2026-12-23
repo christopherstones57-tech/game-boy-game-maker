@@ -71,11 +71,19 @@ jobs:
           npx electron-builder --win portable --publish never
           ls -lh dist
 
-      - name: Upload the Windows exe as an action artifact
+      - name: Zip the standalone Windows exe
+        shell: pwsh
+        run: |
+          Compress-Archive -Path desktop/dist/GameBoyGameMaker-Windows.exe -DestinationPath desktop/dist/GameBoyGameMaker-Windows.zip -CompressionLevel NoCompression -Force
+          Get-ChildItem desktop/dist | Select-Object Name, Length
+
+      - name: Upload the Windows downloads as an action artifact
         uses: actions/upload-artifact@v4
         with:
           name: gamejolt-windows-build
-          path: desktop/dist/GameBoyGameMaker-Windows.exe
+          path: |
+            desktop/dist/GameBoyGameMaker-Windows.exe
+            desktop/dist/GameBoyGameMaker-Windows.zip
           if-no-files-found: error
 
       - name: Refresh the Windows download on GitHub Releases
@@ -83,13 +91,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release view windows-latest >/dev/null 2>&1 || \
-            gh release create windows-latest \
-              --title "Game Boy Game Maker for Windows" \
-              --notes "The latest standalone Windows exe, built automatically from main on every push. Download the .exe below and double-click it - no install needed. It is the same game maker that runs in the browser, with the exported .gb ROM built in. Windows may show an Unknown publisher warning because the exe is not code-signed."
-          gh release upload windows-latest desktop/dist/GameBoyGameMaker-Windows.exe --clobber
+          NOTES="The latest standalone Windows app, built automatically from main on every push. Download GameBoyGameMaker-Windows.zip below, extract it and double-click GameBoyGameMaker-Windows.exe - no install needed. The ZIP is the easiest download: Chrome and Edge on Windows can hold a large unsigned .exe at 100% as an Unconfirmed .crdownload file and restart it from 0 bytes, while the ZIP completes normally. The plain .exe is attached too. It is the same game maker that runs in the browser, with the exported .gb ROM built in. Windows may show an Unknown publisher warning because the exe is not code-signed - choose More info, then Run anyway."
+          if gh release view windows-latest >/dev/null 2>&1; then
+            gh release edit windows-latest --title "Game Boy Game Maker for Windows" --notes "$NOTES"
+          else
+            gh release create windows-latest --title "Game Boy Game Maker for Windows" --notes "$NOTES"
+          fi
+          gh release upload windows-latest \
+            desktop/dist/GameBoyGameMaker-Windows.exe \
+            desktop/dist/GameBoyGameMaker-Windows.zip \
+            --clobber
 
-      - name: Publish the exe in parts for Game Jolt dashboard uploads
+      - name: Publish the zip in parts for Game Jolt dashboard uploads
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -97,8 +110,11 @@ jobs:
           # raw.githubusercontent.com is the one file host the Game Jolt
           # dashboard can fetch from inside the phone browser (the release
           # download hosts are unreachable there), and a git blob must stay
-          # under GitHub's 100 MB limit, so the exe is split into 50 MB parts
-          # on a one-commit branch that each build replaces.
+          # under GitHub's 100 MB limit, so the portable ZIP is split into
+          # 50 MB parts on a one-commit branch that each build replaces.
+          # The dashboard attaches the ZIP: Chrome and Edge on Windows can
+          # leave a large unsigned .exe at 100% as an Unconfirmed
+          # .crdownload file, while the ZIP downloads cleanly.
           PARTS="$RUNNER_TEMP/windows-build-parts"
           rm -rf "$PARTS"
           mkdir -p "$PARTS"
@@ -106,7 +122,7 @@ jobs:
             const fs = require("node:fs");
             const path = require("node:path");
             const crypto = require("node:crypto");
-            const src = "desktop/dist/GameBoyGameMaker-Windows.exe";
+            const src = "desktop/dist/GameBoyGameMaker-Windows.zip";
             const out = process.argv[1];
             const size = 50 * 1024 * 1024;
             const fd = fs.openSync(src, "r");
@@ -119,7 +135,7 @@ jobs:
               const read = fs.readSync(fd, buf, 0, size, null);
               if (read === 0) break;
               hash.update(buf.subarray(0, read));
-              const name = "GameBoyGameMaker-Windows.exe.part" + String(index).padStart(2, "0");
+              const name = "GameBoyGameMaker-Windows.zip.part" + String(index).padStart(2, "0");
               fs.writeFileSync(path.join(out, name), buf.subarray(0, read));
               names.push(name);
               index++;
@@ -136,7 +152,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -q -m "Windows exe parts for the latest build"
+          git commit -q -m "Windows zip parts for the latest build"
           git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/windows-build
 
   publish:
