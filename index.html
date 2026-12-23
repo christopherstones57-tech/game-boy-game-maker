@@ -130,13 +130,16 @@
             </fieldset>
             <fieldset class="option-group">
               <legend>Hero sprite</legend>
-              <div class="segmented" id="heroSpriteControl" role="group" aria-label="Hero sprite">
-                <button type="button" class="seg-btn active" data-hero="classic" aria-pressed="true">8×8</button>
-                <button type="button" class="seg-btn" data-hero="tall" aria-pressed="false">8×16</button>
+              <div class="hero-sprite-row">
+                <div class="segmented" id="heroSpriteControl" role="group" aria-label="Hero sprite">
+                  <button type="button" class="seg-btn active" data-hero="classic" aria-pressed="true">8×8</button>
+                  <button type="button" class="seg-btn" data-hero="tall" aria-pressed="false">8×16</button>
+                </div>
+                <canvas class="hero-swatch" id="heroSwatch" width="16" height="32" aria-hidden="true"></canvas>
               </div>
             </fieldset>
           </div>
-          <p class="field-help" id="heroSpriteHelp">Hero sprite 8×8: the standard one-tile hero. Pick 8×16 for the taller alternative hero — two tiles high with its feet in the same tile, three walk frames of its own, and its shots still leave along its own row.</p>
+          <p class="field-help" id="heroSpriteHelp">Hero sprite 8×8: the standard one-tile hero with three walk frames. Pick 8×16 for the taller alternative hero — two tiles high with its feet in the same tile, its own three walk frames, and shots still along its own row.</p>
           <p class="field-help" id="shootHelp">Shooting is off: A and START jump, and the B / FIRE button does nothing. Turn it on and B fires a single shot in the direction the player last walked — it crosses the screen, stops at solid blocks, and destroys the enemy it hits, in the preview and in the exported ROM.</p>
           <p class="field-help" id="paceHelp">Player speed Normal: one tile every 4 frames. Jump height 2 tiles. Three hits and the game is over.</p>
         </div>

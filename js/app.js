@@ -599,6 +599,7 @@
     dom.shootControl = $('shootControl');
     dom.heroSpriteControl = $('heroSpriteControl');
     dom.heroSpriteHelp = $('heroSpriteHelp');
+    dom.heroSwatch = $('heroSwatch');
     dom.shootHelp = $('shootHelp');
     dom.bBtn = $('bBtn');
     dom.paceHelp = $('paceHelp');
@@ -738,6 +739,12 @@
         ? 'Shooting is on: B fires a single shot in the direction the player last walked. It crosses the screen, stops at solid blocks, and destroys the enemy it hits — in the preview and in the exported ROM.'
         : 'Shooting is off: A and START jump, and the B / FIRE button does nothing. Turn it on and B fires a single shot in the direction the player last walked — it crosses the screen, stops at solid blocks, and destroys the enemy it hits, in the preview and in the exported ROM.';
     }
+    if (dom.heroSpriteHelp) {
+      dom.heroSpriteHelp.textContent = model.heroTall
+        ? 'Hero sprite 8×16: the taller alternative hero, two tiles high with its feet in the hero\'s tile, its own three walk frames in the art editor (Tall hero frame A, B, C) and its shots still leave along its own row, at hand height. Pick 8×8 for the standard one-tile hero.'
+        : 'Hero sprite 8×8: the standard one-tile hero with three walk frames. Pick 8×16 for the taller alternative hero — two tiles high with its feet in the same tile, its own three walk frames, and shots still along its own row.';
+    }
+    drawHeroSwatch();
     syncShootPad();
     tileCanvasCache = Object.create(null);
     bgDirty = true;
@@ -803,10 +810,11 @@
       btn.addEventListener('click', function () {
         state.heroTall = btn.dataset.hero === 'tall';
         syncHeroSpriteButtons();
+        followHeroSpriteArt();
         refreshModel();
         toast(state.heroTall
-          ? 'Tall hero (8×16) selected. Its shots leave from its own row, at hand height.'
-          : 'Standard hero (8×8) selected.');
+          ? 'Tall hero (8×16): two tiles high, its own three walk frames. Its shots still leave along its own row.'
+          : 'Standard hero (8×8) selected: one tile high, three walk frames.');
       });
     });
 
@@ -1056,6 +1064,49 @@
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
+  }
+
+  // If the art editor is on a hero frame, follow the sprite switch to the
+  // same frame of the hero that was picked, so the tall frames appear at once.
+  function followHeroSpriteArt() {
+    var frames = state.heroTall
+      ? ['heroTall0', 'heroTall1', 'heroTall2']
+      : ['hero0', 'hero1', 'hero2'];
+    var others = state.heroTall
+      ? ['hero0', 'hero1', 'hero2']
+      : ['heroTall0', 'heroTall1', 'heroTall2'];
+    var index = others.indexOf(state.artAsset);
+    if (index < 0 || !dom.artAsset) return;
+    dom.artAsset.value = frames[index];
+    dom.artAsset.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  // A live swatch of the selected hero sprite, drawn in the panel: the
+  // preview only shows the hero once a game starts, so the switch would
+  // otherwise look like it did nothing while the title screen is up.
+  function drawHeroSwatch() {
+    if (!dom.heroSwatch || !model) return;
+    var ctx = dom.heroSwatch.getContext('2d');
+    ctx.fillStyle = '#12160f';
+    ctx.fillRect(0, 0, 16, 32);
+    var grid = model.art.hero0;
+    if (model.heroTall) {
+      grid = model.art[TALL_HERO_FRAMES[0]] || grid;
+    }
+    if (!grid) return;
+    var shades = model.theme.spriteShades;
+    var rows = grid.length;
+    var cols = grid[0] ? grid[0].length : 8;
+    var top = 32 - rows; // feet on the bottom edge, like the playfield
+    var left = Math.round((16 - cols) / 2);
+    for (var y = 0; y < rows; y++) {
+      for (var x = 0; x < cols; x++) {
+        var value = grid[y][x] | 0;
+        if (!value) continue;
+        ctx.fillStyle = shades[value] || shades[3];
+        ctx.fillRect(left + x, top + y, 1, 1);
+      }
+    }
   }
 
   // The B / FIRE button stays on the pad, dimmed while shooting is off.

@@ -397,6 +397,17 @@ h1 span { color: var(--acid); }
 .option-row { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; margin-top: 16px; }
 .option-group { border: 0; padding: 0; margin: 0; min-width: 0; }
 .option-group legend { padding: 0; margin-bottom: 7px; color: var(--ink); font-size: 10px; letter-spacing: 0.11em; font-weight: 700; text-transform: uppercase; }
+.hero-sprite-row { display: flex; align-items: flex-end; gap: 8px; }
+.hero-sprite-row .segmented { flex: 1; min-width: 0; }
+.hero-swatch {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 48px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #12160f;
+  image-rendering: pixelated;
+}
 
 .segmented {
   display: flex;
