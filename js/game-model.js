@@ -200,6 +200,22 @@
     LEVEL_BG_TILES[bgCode] = BG_TILE_BASE + (bgCode - BG_BLOCK_CODE_BASE);
   }
 
+  // The shot a player fires with B. Kept as 8x8 pixel art so the preview and
+  // the exported ROM draw exactly the same sprite (VRAM tile BULLET_TILE).
+  var BULLET_TILE = 96;
+  function defaultBulletGrid() {
+    return [
+      [0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 1, 1, 0, 0, 0],
+      [0, 0, 1, 2, 2, 1, 0, 0],
+      [0, 1, 2, 3, 3, 2, 1, 0],
+      [0, 1, 2, 3, 3, 2, 1, 0],
+      [0, 0, 1, 2, 2, 1, 0, 0],
+      [0, 0, 0, 1, 1, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0]
+    ];
+  }
+
   var THEMES = {
     midnight: {
       key: 'midnight',
@@ -908,6 +924,9 @@
     var speed = SPEEDS[speedKey];
     var jumpHeight = clampInt(raw.jumpHeight, JUMP_MIN, JUMP_MAX, DEFAULT_JUMP_HEIGHT);
     var bounceHeight = jumpHeight * BOUNCE_MULTIPLIER;
+    // Optional fire button: off unless the maker turns it on.
+    var canShoot = raw.shoot === true || raw.shoot === 1 || raw.shoot === 'on' || raw.shoot === 'true';
+    var bulletGrid = defaultBulletGrid();
     var theme = THEMES[themeKey];
 
     var bpm = clampInt(raw.bpm, 72, 180, 112);
@@ -998,7 +1017,7 @@
     var row2Over = font.rowTiles('SCORE 000', 'center', 20);
     var row3Over = font.rowTiles('BEST 000', 'center', 20);
     var row4Over = font.rowTiles('PLEASE WAIT', 'center', 20);
-    var controlsRow = font.rowTiles('D-PAD MOVE  A: JUMP', 'center', 20);
+    var controlsRow = font.rowTiles(canShoot ? 'A:JUMP B:FIRE D-PAD' : 'D-PAD MOVE  A: JUMP', 'center', 20);
     var titleRow = font.rowTiles(safeTitle, 'center', 20);
 
     // Full 20x18 background layout, stored in 32-column BG map rows.
@@ -1022,6 +1041,10 @@
       speed: speed,
       jumpHeight: jumpHeight,
       bounceHeight: bounceHeight,
+      canShoot: canShoot,
+      bulletGrid: bulletGrid,
+      bulletTileBytes: font.pixelGridToTileBytes(bulletGrid),
+      bulletTile: BULLET_TILE,
       bpm: bpm,
       tuneSteps: TUNE_STEPS,
       steps: steps,
@@ -1142,6 +1165,8 @@
     normalizeLevel: normalizeLevel,
     defaultPlayerGrid: defaultPlayerGrid,
     defaultNoteGrid: defaultNoteGrid,
+    defaultBulletGrid: defaultBulletGrid,
+    BULLET_TILE: BULLET_TILE,
     gbFreqValue: gbFreqValue,
     clampInt: clampInt,
     cloneGrid: cloneGrid,

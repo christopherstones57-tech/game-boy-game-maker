@@ -17,9 +17,9 @@
   var audioEnabled = false;
   var audioSupported = true;
   var audioUserDisabled = false;
-  var keys = { left: false, right: false, up: false, down: false, jump: false };
-  var kbdKeys = { left: false, right: false, up: false, down: false, jump: false };
-  var padKeys = { left: false, right: false, up: false, down: false, jump: false };
+  var keys = { left: false, right: false, up: false, down: false, jump: false, shoot: false };
+  var kbdKeys = { left: false, right: false, up: false, down: false, jump: false, shoot: false };
+  var padKeys = { left: false, right: false, up: false, down: false, jump: false, shoot: false };
   var touchKeys = Object.create(null);
   var pointerKeys = Object.create(null);
   var game = null;
@@ -141,6 +141,7 @@
       difficulty: state.difficulty,
       playerSpeed: state.playerSpeed,
       jumpHeight: state.jumpHeight,
+      shoot: state.shoot,
       bpm: state.bpm,
       steps: state.steps.slice(),
       stepHolds: state.stepHolds.slice(),
@@ -190,6 +191,7 @@
     state.difficulty = loaded.difficultyKey;
     state.playerSpeed = loaded.speedKey;
     state.jumpHeight = loaded.jumpHeight;
+    state.shoot = loaded.canShoot;
     state.bpm = loaded.bpm;
     state.steps = loaded.steps.slice();
     state.stepHolds = loaded.stepHolds.slice();
@@ -291,6 +293,7 @@
     syncDifficultyButtons();
     syncSpeedButtons();
     syncJumpButtons();
+    syncShootButtons();
     syncLengthButtons();
     syncElevatorButtons();
     renderPalette();
@@ -371,6 +374,7 @@
     state.difficulty = 'normal';
     state.playerSpeed = GBM.Model.DEFAULT_SPEED;
     state.jumpHeight = GBM.Model.DEFAULT_JUMP_HEIGHT;
+    state.shoot = false;
     state.steps = GBM.Model.DEFAULT_TUNE.slice();
     state.stepHolds = GBM.Model.DEFAULT_TUNE_HOLDS.slice();
     state.bpm = 112;
@@ -473,6 +477,7 @@
       difficulty: 'normal',
       playerSpeed: GBM.Model.DEFAULT_SPEED,
       jumpHeight: GBM.Model.DEFAULT_JUMP_HEIGHT,
+      shoot: false,
       steps: GBM.Model.DEFAULT_TUNE.slice(),
       stepHolds: GBM.Model.DEFAULT_TUNE_HOLDS.slice(),
       bpm: 112,
@@ -508,6 +513,10 @@
       prevJump: false,
       prevUp: false,
       jumpQueued: false,
+      shootQueued: false,
+      prevShoot: false,
+      facing: 1,
+      bullet: null,
       score: 0,
       best: loadBestScore(),
       lives: 3,
@@ -577,6 +586,9 @@
     dom.difficultyControl = $('difficultyControl');
     dom.speedControl = $('speedControl');
     dom.jumpControl = $('jumpControl');
+    dom.shootControl = $('shootControl');
+    dom.shootHelp = $('shootHelp');
+    dom.bBtn = $('bBtn');
     dom.paceHelp = $('paceHelp');
     dom.notePalette = $('notePalette');
     dom.lengthControl = $('lengthControl');
@@ -688,6 +700,7 @@
       difficulty: state.difficulty,
       playerSpeed: state.playerSpeed,
       jumpHeight: state.jumpHeight,
+      shoot: state.shoot,
       steps: state.steps,
       stepHolds: state.stepHolds,
       bpm: state.bpm,
@@ -707,6 +720,12 @@
       ' frames. Jump height ' + model.jumpHeight + (model.jumpHeight === 1 ? ' tile' : ' tiles') +
       '. Three hits and the game is over.';
     dom.tempoValue.textContent = state.bpm + ' BPM';
+    if (dom.shootHelp) {
+      dom.shootHelp.textContent = model.canShoot
+        ? 'Shooting is on: B fires a single shot in the direction the player last walked. It crosses the screen, stops at solid blocks, and destroys the enemy it hits — in the preview and in the exported ROM.'
+        : 'Shooting is off: A and START jump, and the B / FIRE button does nothing. Turn it on and B fires a single shot in the direction the player last walked — it crosses the screen, stops at solid blocks, and destroys the enemy it hits, in the preview and in the exported ROM.';
+    }
+    syncShootPad();
     tileCanvasCache = Object.create(null);
     bgDirty = true;
     if (dom.levelCanvas) renderLevelEditor();
@@ -753,6 +772,17 @@
         state.jumpHeight = GBM.Model.clampInt(btn.dataset.jump, GBM.Model.JUMP_MIN, GBM.Model.JUMP_MAX, GBM.Model.DEFAULT_JUMP_HEIGHT);
         syncJumpButtons();
         refreshModel();
+      });
+    });
+
+    Array.prototype.forEach.call(dom.shootControl.querySelectorAll('[data-shoot]'), function (btn) {
+      btn.addEventListener('click', function () {
+        state.shoot = Number(btn.dataset.shoot) ? true : false;
+        syncShootButtons();
+        refreshModel();
+        toast(state.shoot
+          ? 'Shooting is on. B fires a shot while you play.'
+          : 'Shooting is off. A and START jump; B does nothing.');
       });
     });
 
@@ -984,6 +1014,22 @@
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
+  }
+
+  function syncShootButtons() {
+    if (!dom.shootControl) return;
+    Array.prototype.forEach.call(dom.shootControl.querySelectorAll('[data-shoot]'), function (btn) {
+      var active = (Number(btn.dataset.shoot) ? true : false) === !!state.shoot;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  // The B / FIRE button stays on the pad, dimmed while shooting is off.
+  function syncShootPad() {
+    if (!dom.bBtn) return;
+    var on = !!(model && model.canShoot);
+    dom.bBtn.classList.toggle('off', !on);
   }
 
   function syncLengthButtons() {
@@ -1860,6 +1906,7 @@
     lines.push('Screen style: ' + model.theme.label);
     lines.push('Pace: ' + model.difficulty.label);
     lines.push('Player: speed ' + model.speed.label + ' (' + model.moveDelay + ' frames a step) · jump height ' + model.jumpHeight + (model.jumpHeight === 1 ? ' tile' : ' tiles'));
+    lines.push('Shooting: ' + (model.canShoot ? 'on — B fires one shot at a time in the direction the hero last walked' : 'off — A and START jump only'));
     lines.push('Tune: ' + GBM.Model.TUNE_STEPS + ' steps at ' + state.bpm + ' BPM');
     lines.push('Bass: ' + model.bassNotes.map(function (index) {
       return GBM.Model.BASS_NOTE_NAMES[index] || '?';
@@ -1886,6 +1933,9 @@
     lines.push('1. In the live preview, press START / A. Sound unlocks on that tap.');
     lines.push('2. The ' + GBM.Model.TUNE_STEPS + '-step tune loops, with the bass line on your lit trigger steps.');
     lines.push('3. Move with left/right; press A or START to jump. Collect notes for score and a bright noise blip.');
+    if (model.canShoot) {
+      lines.push('   B / FIRE shoots: one shot at a time, in the direction the player last walked. It stops at walls and destroys the enemy it hits.');
+    }
     lines.push('4. Avoid hazards and enemies: each hit costs one of 3 lives and returns you to Start with a lower blip.');
     lines.push('5. Reach the Exit to load the next level, or touch a Game complete block to end the game with GAME COMPLETE. Clear all ' + GBM.Model.LEVEL_COUNT + ' levels to win; press A or START to replay.');
     lines.push('6. Lose your last life to see the GAME OVER screen with your score and best: it stays up for 5 seconds, then returns to the title.');
@@ -1894,6 +1944,9 @@
     lines.push('1. Export the .gb and load it in a Game Boy emulator or flash cart.');
     lines.push('2. The title screen plays the tune. Press START / A to begin.');
     lines.push('3. Left/right moves, A jumps. Collect notes, avoid hazards and enemies, and reach the Exit.');
+    if (model.canShoot) {
+      lines.push('   B fires a shot in the direction the hero last walked; it stops at solid blocks and clears the enemy it hits.');
+    }
     lines.push('4. Noise SFX on note pickups and hits. Melody and bass continue until game over.');
     lines.push('5. Lose your last life to see the GAME OVER screen for 5 seconds, then the title returns and the tune starts again.');
     lines.push('');
@@ -2104,6 +2157,9 @@
     game.prevJump = false;
     game.prevUp = false;
     game.jumpQueued = false;
+    game.prevShoot = false;
+    game.shootQueued = false;
+    game.bullet = null;
     game.animTick = 0;
     game.slideDir = 0;
     game.crumbleTimer = 0;
@@ -2131,6 +2187,7 @@
     game.jumpQueued = false;
     game.map = null;
     game.enemies = [];
+    game.bullet = null;
     game.slideDir = 0;
     game.crumbleTimer = 0;
     game.animTick = 0;
@@ -2157,6 +2214,7 @@
     game.levelIndex = 0;
     game.map = null;
     game.enemies = [];
+    game.bullet = null;
     bgDirty = true;
     updateOverlay();
     updatePreviewCaption();
@@ -2181,6 +2239,9 @@
     game.prevJump = false;
     game.prevUp = false;
     game.jumpQueued = false;
+    game.prevShoot = false;
+    game.shootQueued = false;
+    game.facing = 1;
 
     loadLevel(0);
     updateOverlay();
@@ -2225,6 +2286,7 @@
     game.jumpQueued = false;
     game.slideDir = 0;
     game.crumbleTimer = 0;
+    game.bullet = null; // the shot in flight is lost with the respawn
   }
 
   function touchHeroTile() {
@@ -2458,6 +2520,12 @@
     game.prevUp = !!keys.up;
     game.jumpQueued = false;
 
+    // B fires a shot before anything else moves this frame.
+    var shootNow = (keys.shoot && !game.prevShoot) || game.shootQueued;
+    game.prevShoot = !!keys.shoot;
+    game.shootQueued = false;
+    if (model.canShoot && shootNow && !game.bullet) fireShot();
+
     // Horizontal step.
     if (game.moveDelay > 0) {
       game.moveDelay--;
@@ -2486,6 +2554,7 @@
         var tx = game.heroX + stepDir;
         if (tx >= 0 && tx < GBM.Model.LEVEL_WIDTH && !isSolidTile(mapCodeAt(tx, game.heroY))) {
           game.heroX = tx;
+          game.facing = stepDir > 0 ? 1 : 2; // shooting follows the last step
           game.moveDelay = model.moveDelay;
           if (mapCodeAt(game.heroX, game.heroY + 1) === ICE_CODE) {
             game.slideDir = stepDir; // stepping onto ice keeps the slide ready
@@ -2543,7 +2612,50 @@
     }
 
     updateEnemies();
+    updateBullet();
     if (game.mode === 'playing' && checkEnemyHit()) return;
+  }
+
+  // Fire one shot from the tile in front of the hero. A wall right in front
+  // still fires: the shot pops out against the block and vanishes on the next
+  // frame, so B always answers with its blip.
+  function fireShot() {
+    var dir = game.facing === 2 ? 2 : 1;
+    var bx = game.heroX + (dir === 2 ? -1 : 1);
+    var by = game.heroY;
+    if (bx < 0 || bx >= GBM.Model.LEVEL_WIDTH) return; // past the end: nothing to shoot at
+    if (audioEnabled) audio.sfxShoot();
+    if (!isSolidTile(mapCodeAt(bx, by))) {
+      // Point blank: an enemy right in front takes the hit and no shot travels.
+      for (var i = 0; i < game.enemies.length; i++) {
+        if (game.enemies[i].x === bx && game.enemies[i].y === by) {
+          game.enemies.splice(i, 1);
+          return;
+        }
+      }
+    }
+    game.bullet = { x: bx, y: by, dir: dir, tick: 0 };
+  }
+
+  // The shot crosses one tile every other frame and stops at a wall or an enemy.
+  function updateBullet() {
+    var bullet = game.bullet;
+    if (!bullet) return;
+    bullet.tick++;
+    if (bullet.tick % 2 !== 0) return;
+    var nx = bullet.x + (bullet.dir === 2 ? -1 : 1);
+    if (nx < 0 || nx >= GBM.Model.LEVEL_WIDTH || isSolidTile(mapCodeAt(nx, bullet.y))) {
+      game.bullet = null;
+      return;
+    }
+    for (var i = 0; i < game.enemies.length; i++) {
+      if (game.enemies[i].x === nx && game.enemies[i].y === bullet.y) {
+        game.enemies.splice(i, 1);
+        game.bullet = null;
+        return;
+      }
+    }
+    bullet.x = nx;
   }
 
   function frameLoop(ts) {
@@ -2775,6 +2887,12 @@
       }
       var heroGrid = game.animFrame ? model.art.hero1 : model.art.hero0;
       drawSprite(heroGrid, (game.heroX - cam) * 8, model.layout.playfieldY + game.heroY * 8);
+      if (game.bullet) {
+        var sx = (game.bullet.x - cam) * 8;
+        if (sx > -8 && sx < 160) {
+          drawSprite(model.bulletGrid, sx, model.layout.playfieldY + game.bullet.y * 8);
+        }
+      }
     } else if (game.mode === 'over' && !game.win) {
       drawSprite(model.art.hero0, 76, 68); // static hero in the centre of the GAME OVER screen
     }
@@ -2805,14 +2923,15 @@
 
   function updatePreviewCaption() {
     if (!dom.previewCaption) return;
+    var fire = model && model.canShoot ? ' B fires a shot.' : '';
     if (game.mode === 'playing') {
-      dom.previewCaption.textContent = 'Left/right moves. A or START jumps. Collect notes, avoid hazards and enemies, and reach the exit.';
+      dom.previewCaption.textContent = 'Left/right moves. A or START jumps.' + fire + ' Collect notes, avoid hazards and enemies, and reach the exit.';
     } else if (game.mode === 'over') {
       dom.previewCaption.textContent = game.win
         ? 'Game complete! Press A or START to play again. Music is off until you restart.'
         : 'Game over! The GAME OVER screen stays up for 5 seconds, then the title returns with the tune.';
     } else {
-      dom.previewCaption.textContent = 'Press START / A to begin. Sound unlocks after that tap. Left/right moves, A jumps, and the goal is the exit.';
+      dom.previewCaption.textContent = 'Press START / A to begin. Sound unlocks after that tap. Left/right moves, A jumps,' + (fire ? ' B fires,' : '') + ' and the goal is the exit.';
     }
   }
 
@@ -2821,18 +2940,19 @@
   // ------------------------------------------------------------------
   function controlKeyForElement(el) {
     if (!el || !el.closest) return null;
-    var btn = el.closest('#upBtn, #downBtn, #leftBtn, #rightBtn, #startBtn');
+    var btn = el.closest('#upBtn, #downBtn, #leftBtn, #rightBtn, #startBtn, #bBtn');
     if (!btn) return null;
     if (btn === dom.upBtn) return 'up';
     if (btn === dom.downBtn) return 'down';
     if (btn === dom.leftBtn) return 'left';
     if (btn === dom.rightBtn) return 'right';
+    if (btn === dom.bBtn) return 'shoot';
     if (btn === dom.startBtn) return 'jump';
     return null;
   }
 
   function isGameControlTarget(target) {
-    return !!(target && target.closest && target.closest('#upBtn, #downBtn, #leftBtn, #rightBtn, #startBtn'));
+    return !!(target && target.closest && target.closest('#upBtn, #downBtn, #leftBtn, #rightBtn, #startBtn, #bBtn'));
   }
 
   function syncHeldKeys() {
@@ -2841,6 +2961,7 @@
     keys.up = kbdKeys.up || padKeys.up;
     keys.down = kbdKeys.down || padKeys.down;
     keys.jump = kbdKeys.jump || padKeys.jump;
+    keys.shoot = kbdKeys.shoot || padKeys.shoot;
   }
 
   function refreshPadKeys() {
@@ -2849,6 +2970,7 @@
     padKeys.up = false;
     padKeys.down = false;
     padKeys.jump = false;
+    padKeys.shoot = false;
     var id;
     for (id in touchKeys) {
       if (touchKeys[id]) padKeys[touchKeys[id]] = true;
@@ -2862,6 +2984,7 @@
       dom.leftBtn.classList.toggle('held', padKeys.left);
       dom.rightBtn.classList.toggle('held', padKeys.right);
       dom.startBtn.classList.toggle('held', padKeys.jump);
+      if (dom.bBtn) dom.bBtn.classList.toggle('held', padKeys.shoot);
     }
     syncHeldKeys();
   }
@@ -2872,11 +2995,13 @@
     kbdKeys.up = false;
     kbdKeys.down = false;
     kbdKeys.jump = false;
+    kbdKeys.shoot = false;
     padKeys.left = false;
     padKeys.right = false;
     padKeys.up = false;
     padKeys.down = false;
     padKeys.jump = false;
+    padKeys.shoot = false;
     var id;
     for (id in touchKeys) delete touchKeys[id];
     for (id in pointerKeys) delete pointerKeys[id];
@@ -2887,13 +3012,18 @@
       dom.leftBtn.classList.remove('held');
       dom.rightBtn.classList.remove('held');
       dom.startBtn.classList.remove('held');
+      if (dom.bBtn) dom.bBtn.classList.remove('held');
     }
   }
 
   function pressPadKey(key) {
-    if (key === 'jump' && game && game.mode === 'playing') {
+    if (!game || game.mode !== 'playing') return;
+    if (key === 'jump') {
       game.jumpQueued = true;
       keys.jump = true;
+    } else if (key === 'shoot') {
+      game.shootQueued = true;
+      keys.shoot = true;
     }
   }
 
@@ -2947,7 +3077,7 @@
   }
 
   function setupGameControls() {
-    var controls = [dom.upBtn, dom.downBtn, dom.leftBtn, dom.rightBtn, dom.startBtn];
+    var controls = [dom.upBtn, dom.downBtn, dom.leftBtn, dom.rightBtn, dom.startBtn, dom.bBtn];
     controls.forEach(function (btn) {
       if (!btn) return;
       btn.addEventListener('contextmenu', function (event) { event.preventDefault(); });
@@ -3078,6 +3208,15 @@
         startGame();
       }
     }
+
+    // B (or Z, the usual emulator key) fires the shot when the maker turned it on.
+    if (event.code === 'KeyB' || event.code === 'KeyZ') {
+      if (game.mode !== 'playing') return;
+      event.preventDefault();
+      kbdKeys.shoot = true;
+      syncHeldKeys();
+      if (!event.repeat) game.shootQueued = true;
+    }
   }
 
   function onKeyUp(event) {
@@ -3086,6 +3225,7 @@
     if (event.key === 'ArrowUp') kbdKeys.up = false;
     if (event.key === 'ArrowDown') kbdKeys.down = false;
     if (event.code === 'Space' || event.key === 'Enter' || event.code === 'KeyA') kbdKeys.jump = false;
+    if (event.code === 'KeyB' || event.code === 'KeyZ') kbdKeys.shoot = false;
     syncHeldKeys();
   }
 

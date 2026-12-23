@@ -290,5 +290,10 @@
     this._noiseBurst(360, 0.28, 0.2, 0.9);
   };
 
+  // The shot: a short, bright tick on the noise channel, like NR43 0x15 in the ROM.
+  AudioPreview.prototype.sfxShoot = function () {
+    this._noiseBurst(2600, 0.2, 0.06, 1.4);
+  };
+
   GBM.AudioPreview = AudioPreview;
 })(window);

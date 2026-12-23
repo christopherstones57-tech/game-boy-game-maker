@@ -28,6 +28,7 @@
     world_tiles: 0x69EC,
     actor_tiles: 0x6ACC,
     bg_tiles: 0x6B6C,
+    bullet_tile: 0x6C2C,
     level_maps: 0x3600,
     level_starts: 0x5B30,
     level_enemies: 0x5B52
@@ -47,6 +48,7 @@
   var ACTOR_TILE_VRAM = 0x8000 + (GBM.Model.LEVEL_TILE_BASE + GBM.Model.WORLD_TILE_COUNT) * 16;
   var BG_TILE_VRAM = 0x8000 + GBM.Model.BG_TILE_BASE * 16;
   var SPIKE_VRAM_ADDR = 0x8000 + GBM.Model.SPIKE_TILE * 16;
+  var BULLET_TILE_VRAM = 0x8000 + GBM.Model.BULLET_TILE * 16;
   var SPIKE_DOWN_OFFSET = (GBM.Model.SPIKE_DOWN_TILE - GBM.Model.LEVEL_TILE_BASE) * 16;
   var SPIKE_UP_OFFSET = (GBM.Model.SPIKE_TILE - GBM.Model.LEVEL_TILE_BASE) * 16;
   // Battery-backed cartridge save: magic, BCD hundreds/tens/ones, XOR checksum.
@@ -116,7 +118,14 @@
     COL_X: 0xC03B,           // scratch: world column being streamed
     SPRITE_X: 0xC03C,         // scratch: sprite screen X while rendering
     EV_UNDER: 0xC03D,         // background tile code under the current elevator cell
-    EV_TARGET: 0xC03E         // background tile code under the elevator target cell
+    EV_TARGET: 0xC03E,        // background tile code under the elevator target cell
+    FACING: 0xC03F,           // 1 right, 2 left: the way the hero last walked
+    BULLET_X: 0xC040,
+    BULLET_Y: 0xC041,
+    BULLET_DIR: 0xC042,       // 1 right, 2 left
+    BULLET_ON: 0xC043,        // 1 while a shot is in flight
+    PREV_SHOOT: 0xC044,       // 1 while B is held, so one press fires once
+    BULLET_TICK: 0xC045       // frames since the shot last moved
   };
 
   function buildRom(options) {
@@ -240,6 +249,7 @@
     log.push('Tune: ' + tuneSteps + ' steps | ' + model.bpm + ' BPM | ' + stepFrames + ' frames/step | ' + heldSteps + ' held');
     log.push('Bass: ' + bassNames + ' | ' + bassArmed + ' trigger steps');
     log.push('Pace: ' + model.difficulty.label + ' | speed ' + model.speed.label + ' (' + model.moveDelay + ' frames/step) | jump height ' + model.jumpHeight + ' tiles');
+    log.push('Shooting: ' + (model.canShoot ? 'B fires one shot at a time, in the direction the hero last walked' : 'off (A jumps only)'));
     log.push('Sound: NR52 power, NR50/NR51 mix, pulse 1 melody, pulse 2 bass, noise ch4 SFX');
     log.push('Tiles: world tiles 60-73, hero and enemy frames 74-83, background blocks 84-95, OAM shadow at 0xC100');
     log.push('Save: best score in battery-backed SRAM at 0xA000-0xA004 (magic, BCD digits, checksum)');
@@ -320,6 +330,7 @@
     copyBlock('world_tiles', WORLD_TILE_VRAM, GBM.Model.WORLD_TILE_COUNT * 16);
     copyBlock('actor_tiles', ACTOR_TILE_VRAM, GBM.Model.ACTOR_TILE_COUNT * 16);
     copyBlock('bg_tiles', BG_TILE_VRAM, GBM.Model.BG_TILE_COUNT * 16);
+    copyBlock('bullet_tile', BULLET_TILE_VRAM, 16);
     copyBlock('dma_routine', 0xFF80, 8);
 
     // Clear shadow OAM and OAM itself while the LCD is off.
@@ -350,7 +361,7 @@
       V.BASS_INDEX, V.LEVEL_INDEX, V.MOVE_DELAY, V.PLAYER_Y,
       V.START_X, V.START_Y, V.JUMP_LEFT, V.VERT_DELAY,
       V.PREV_JUMP, V.ANIM_TICK, V.ANIM_FRAME, V.SLIDE_DIR, V.MELODY_HOLD, V.CRUMBLE_TIMER,
-      V.OVER_LO, V.OVER_HI
+      V.OVER_LO, V.OVER_HI, V.BULLET_ON, V.BULLET_TICK, V.PREV_SHOOT
     ].forEach(function (addr) { sta(addr); });
 
     ldA(3);
@@ -521,6 +532,8 @@
     sta(V.CRUMBLE_TIMER);
     sta(V.OVER_LO);
     sta(V.OVER_HI);
+    ldA(1);
+    sta(V.FACING); // the hero starts out facing right
     ldA(3);
     sta(V.LIVES);
     ldA(0xFF);
@@ -541,6 +554,11 @@
     code.ret('c');
     code.call('TickElevators');
     code.ret('c');
+    if (model.canShoot) {
+      // B fires a shot; the check runs before anything moves so the shot
+      // leaves from the cell the hero is standing in this frame.
+      code.call('ShootInput');
+    }
 
     lda(V.ANIM_TICK);
     code.inc_a();
@@ -654,6 +672,10 @@
     lda(V.PLAYER_X);
     code.inc_a();
     sta(V.PLAYER_X);
+    if (model.canShoot) {
+      ldA(1);
+      sta(V.FACING); // shooting follows the last step
+    }
     code.call('BelowHero');
     code.cp_n(11);
     code.jp('HoriRightMoved', 'nz');
@@ -676,6 +698,10 @@
     lda(V.PLAYER_X);
     code.dec_a();
     sta(V.PLAYER_X);
+    if (model.canShoot) {
+      ldA(2);
+      sta(V.FACING);
+    }
     code.call('BelowHero');
     code.cp_n(11);
     code.jp('HoriLeftMoved', 'nz');
@@ -784,6 +810,10 @@
 
     code.label('VertDone');
     code.call('UpdateEnemies');
+    if (model.canShoot) {
+      // The shot moves after the enemies, so it can catch one that just moved.
+      code.call('UpdateBullet');
+    }
     code.ret();
 
     // ------------------------------------------------------------------
@@ -856,6 +886,7 @@
     sta(V.PREV_JUMP);
     sta(V.SLIDE_DIR);
     sta(V.CRUMBLE_TIMER);
+    sta(V.BULLET_ON); // the shot in flight is lost with the respawn
     code.call('ResetCamera');
     code.ret();
 
@@ -983,6 +1014,177 @@
     code.label('IsWallYes');
     code.scf();
     code.ret();
+
+    // ------------------------------------------------------------------
+    // Shooting (only when the maker turns the fire button on): one shot in
+    // flight at a time, fired in the direction the hero last walked.
+    // ------------------------------------------------------------------
+    if (model.canShoot) {
+      code.label('ShootInput');
+      lda(V.INPUT);
+      code.and_n(0x20); // B
+      code.jp('ShootReleased', 'z');
+      lda(V.PREV_SHOOT);
+      code.and_r(R.A);
+      code.jp('ShootDone', 'nz'); // still held: one press, one shot
+      ldA(1);
+      sta(V.PREV_SHOOT);
+      lda(V.BULLET_ON);
+      code.and_r(R.A);
+      code.jp('ShootDone', 'nz'); // a shot is already in flight
+
+      // Spawn one tile ahead of the hero, if that cell is free.
+      lda(V.PLAYER_X);
+      code.ld_r_r(R.B, R.A);
+      lda(V.FACING);
+      code.cp_n(2);
+      code.jp('ShootSpawnLeft', 'z');
+      code.ld_a_b();
+      code.inc_a();
+      code.jp('ShootSpawnX');
+      code.label('ShootSpawnLeft');
+      code.ld_a_b();
+      code.dec_a();
+      code.label('ShootSpawnX');
+      code.ld_r_r(R.C, R.A); // C = spawn column (may wrap past the edges)
+      lda(V.PLAYER_Y);
+      code.ld_r_r(R.B, R.A);
+      // Out of the level at either end: nothing to shoot at, and no blip.
+      code.ld_a_c();
+      code.cp_n(GBM.Model.LEVEL_WIDTH);
+      code.ret('nc');
+      code.ld_r_r(R.C, R.A);
+      code.call('IsWallAtBC');
+      code.jp('ShootIntoWall', 'c');
+      code.call('SfxShoot');
+      // Point blank: an enemy in the spawn cell takes the hit and no shot travels.
+      code.call('HitEnemyAtBC');
+      code.ret('c');
+      code.ld_a_c();
+      sta(V.BULLET_X);
+      lda(V.PLAYER_Y);
+      sta(V.BULLET_Y);
+      lda(V.FACING);
+      sta(V.BULLET_DIR);
+      code.xor_r(R.A);
+      sta(V.BULLET_TICK);
+      ldA(1);
+      sta(V.BULLET_ON);
+      code.ret();
+
+      // Firing into a solid block still fires: the shot appears in front for a
+      // frame and pops out on the wall, so B always answers.
+      code.label('ShootIntoWall');
+      code.call('SfxShoot');
+      code.ld_a_c();
+      sta(V.BULLET_X);
+      lda(V.PLAYER_Y);
+      sta(V.BULLET_Y);
+      lda(V.FACING);
+      sta(V.BULLET_DIR);
+      ldA(1);
+      sta(V.BULLET_TICK);
+      ldA(1);
+      sta(V.BULLET_ON);
+      code.ret();
+
+      code.label('ShootReleased');
+      code.xor_r(R.A);
+      sta(V.PREV_SHOOT);
+      code.label('ShootDone');
+      code.ret();
+
+      // Move the shot one tile every other frame; walls and enemies stop it.
+      code.label('UpdateBullet');
+      lda(V.BULLET_ON);
+      code.and_r(R.A);
+      code.ret('z');
+      lda(V.BULLET_TICK);
+      code.inc_a();
+      sta(V.BULLET_TICK);
+      code.and_n(1);
+      code.ret('nz');
+      lda(V.BULLET_DIR);
+      code.cp_n(2);
+      code.jp('BulletStepLeft', 'z');
+      lda(V.BULLET_X);
+      code.inc_a();
+      code.jp('BulletStepX');
+      code.label('BulletStepLeft');
+      lda(V.BULLET_X);
+      code.dec_a();
+      code.label('BulletStepX');
+      code.ld_r_r(R.C, R.A);
+      lda(V.BULLET_Y);
+      code.ld_r_r(R.B, R.A);
+      code.call('IsWallAtBC');
+      code.jp('BulletStop', 'c');
+      code.call('HitEnemyAtBC'); // carry set when the shot killed an enemy
+      code.jp('BulletStop', 'c');
+      code.ld_a_c(); // IsWallAtBC and HitEnemyAtBC keep B and C
+      sta(V.BULLET_X);
+      code.ret();
+
+      code.label('BulletStop');
+      code.xor_r(R.A);
+      sta(V.BULLET_ON);
+      code.ret();
+
+      // Carry set when an enemy stands at (B = row, C = column); that enemy's
+      // record is cleared so the sprite and its movement stop.
+      code.label('HitEnemyAtBC');
+      code.ld_hl_nn(ENEMY_DATA);
+      code.ld_r_n(R.D, ENEMY_SLOTS);
+      code.label('BulletScanLoop');
+      code.ld_a_hl(); // type
+      code.and_r(R.A);
+      code.jp('BulletScanEmpty', 'z');
+      code.inc_hl_pair(); // -> x
+      code.ld_a_hl();
+      code.cp_r(R.C);
+      code.jp('BulletScanNotX', 'nz');
+      code.inc_hl_pair(); // -> y
+      code.ld_a_hl();
+      code.cp_r(R.B);
+      code.jp('BulletScanNotY', 'nz');
+      code.dec_hl_pair();
+      code.dec_hl_pair(); // -> type
+      code.ld_hl_n(0);
+      code.scf();
+      code.ret();
+      code.label('BulletScanNotY'); // HL at y: three bytes to the next record
+      code.inc_hl_pair();
+      code.inc_hl_pair();
+      code.inc_hl_pair();
+      code.jp('BulletScanNext');
+      code.label('BulletScanNotX'); // HL at x: four bytes to the next record
+      code.inc_hl_pair();
+      code.inc_hl_pair();
+      code.inc_hl_pair();
+      code.inc_hl_pair();
+      code.jp('BulletScanNext');
+      code.label('BulletScanEmpty'); // HL at type: five bytes to the next record
+      code.inc_hl_pair();
+      code.inc_hl_pair();
+      code.inc_hl_pair();
+      code.inc_hl_pair();
+      code.inc_hl_pair();
+      code.label('BulletScanNext');
+      code.dec_r(R.D);
+      code.jp('BulletScanLoop', 'nz');
+      code.and_r(R.A); // carry clear: nothing hit
+      code.ret();
+
+      // A short tick on the noise channel, like the other sound effects.
+      code.label('SfxShoot');
+      ldA(0x15);
+      code.ldh_n_a(0x22); // NR43: bright noise clock
+      ldA(0x81); // volume 8, decay pace 1
+      code.ldh_n_a(0x21); // NR42 envelope
+      ldA(0x80);
+      code.ldh_n_a(0x23); // NR44 trigger
+      code.ret();
+    }
 
     // ------------------------------------------------------------------
     // Enemies: 8 records of [type, x, y, dir, timer] at ENEMY_DATA.
@@ -1739,6 +1941,8 @@
     sta(V.PREV_JUMP);
     sta(V.SLIDE_DIR);
     sta(V.CRUMBLE_TIMER);
+    sta(V.BULLET_ON); // a new level starts with no shot in flight
+    sta(V.PREV_SHOOT);
 
     // Load up to 8 enemy records for this level.
     lda(V.LEVEL_INDEX);
@@ -2441,6 +2645,60 @@
       code.ld_de_a();
       code.inc_de();
       code.label(rdone);
+    }
+    if (model.canShoot) {
+      // Shot sprite in the OAM slot after the eight enemies.
+      code.ld_de_nn(0xC124);
+      lda(V.GAME_STATE);
+      code.cp_n(1);
+      code.jp('BulletSpriteHidden', 'nz');
+      lda(V.BULLET_ON);
+      code.and_r(R.A);
+      code.jp('BulletSpriteHidden', 'z');
+      lda(V.BULLET_X); // screen column = world X - camera
+      code.ld_r_r(R.C, R.A);
+      lda(V.CAM_X);
+      code.ld_r_r(R.B, R.A);
+      code.ld_a_c();
+      code.sub_r(R.B);
+      code.jp('BulletSpriteHidden', 'c');
+      code.cp_n(GBM.Model.VIEW_WIDTH);
+      code.jp('BulletSpriteHidden', 'nc');
+      code.sla_a();
+      code.sla_a();
+      code.sla_a();
+      code.add_a_n(8);
+      sta(V.SPRITE_X);
+      lda(V.BULLET_Y);
+      code.sla_a();
+      code.sla_a();
+      code.sla_a();
+      code.add_a_n(40);
+      code.ld_de_a();
+      code.inc_de();
+      lda(V.SPRITE_X);
+      code.ld_de_a();
+      code.inc_de();
+      ldA(GBM.Model.BULLET_TILE);
+      code.ld_de_a();
+      code.inc_de();
+      ldA(0x10); // OBP1, so the shot stands out against the scenery
+      code.ld_de_a();
+      code.inc_de();
+      code.jp('BulletSpriteDone');
+      code.label('BulletSpriteHidden');
+      code.xor_r(R.A);
+      code.ld_de_a();
+      code.inc_de();
+      code.ld_de_a();
+      code.inc_de();
+      ldA(GBM.Model.BULLET_TILE);
+      code.ld_de_a();
+      code.inc_de();
+      ldA(0x10);
+      code.ld_de_a();
+      code.inc_de();
+      code.label('BulletSpriteDone');
     }
     code.ret();
 
@@ -3287,6 +3545,7 @@
     put(rom, DATA.world_tiles, model.worldTiles);
     put(rom, DATA.actor_tiles, model.actorTiles);
     put(rom, DATA.bg_tiles, model.bgTiles);
+    put(rom, DATA.bullet_tile, model.bulletTileBytes);
     for (var lm = 0; lm < model.levels.length; lm++) {
       var base = DATA.level_maps + lm * LEVEL_MAP_STRIDE;
       for (var y = 0; y < GBM.Model.LEVEL_HEIGHT; y++) {

@@ -119,6 +119,17 @@
               </div>
             </fieldset>
           </div>
+
+          <div class="option-row">
+            <fieldset class="option-group">
+              <legend>Player can shoot</legend>
+              <div class="segmented" id="shootControl" role="group" aria-label="Player can shoot">
+                <button type="button" class="seg-btn active" data-shoot="0" aria-pressed="true">Off</button>
+                <button type="button" class="seg-btn" data-shoot="1" aria-pressed="false">On</button>
+              </div>
+            </fieldset>
+          </div>
+          <p class="field-help" id="shootHelp">Shooting is off: A and START jump, and the B / FIRE button does nothing. Turn it on and B fires a single shot in the direction the player last walked — it crosses the screen, stops at solid blocks, and destroys the enemy it hits, in the preview and in the exported ROM.</p>
           <p class="field-help" id="paceHelp">Player speed Normal: one tile every 4 frames. Jump height 2 tiles. Three hits and the game is over.</p>
         </div>
 
@@ -315,7 +326,10 @@
                 <button class="pad-btn dpad-right" id="rightBtn" type="button" aria-label="Move right">▶</button>
                 <button class="pad-btn dpad-down" id="downBtn" type="button" aria-label="Move down">▼</button>
               </div>
-              <button class="game-start-btn" id="startBtn" type="button" aria-label="Start or jump">START / A</button>
+              <div class="pad-actions">
+                <button class="game-start-btn" id="startBtn" type="button" aria-label="Start or jump">START / A</button>
+                <button class="game-b-btn" id="bBtn" type="button" aria-label="Fire a shot with B">B / FIRE</button>
+              </div>
             </div>
           </div>
 
