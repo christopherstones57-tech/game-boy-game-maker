@@ -97,7 +97,7 @@ The primary token-free path is the section above. If raw.githubusercontent.com i
 
 Make a tiny Game Boy game in your browser, preview it, and export a real 32 KB `.gb` ROM — no installs, accounts or uploads.
 
-Draw 8×8 sprites and tiles, paint 17 wide scrolling platformer levels (twice the width of the screen) with six enemy types, notes, hazards, ice, crumbling blocks, conveyor belts, moving elevators and popping spikes, write a 64-step chiptune with a four-note bass line, and play it right in the page. Then export a genuine battery-backed Game Boy ROM with your levels, art, music, sound effects and saved best score built in.
+Draw 8×8 sprites and tiles, paint 17 wide scrolling platformer levels (twice the width of the screen) with six enemy types, notes, hazards, ice, crumbling blocks, conveyor belts, moving elevators and popping spikes, write a 64-step chiptune with a four-note bass line, switch on an optional B fire button the player can shoot with, and play it right in the page. Then export a genuine battery-backed Game Boy ROM with your levels, art, music, sound effects and saved best score built in.
 
 **Controls:** Left/right moves. A or START jumps. Collect notes for score, avoid hazards and enemies, and reach the Exit. Three hits and a GAME OVER screen shows your score and saved best for 5 seconds before the title returns.
 
