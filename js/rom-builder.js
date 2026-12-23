@@ -1090,8 +1090,8 @@
       sta(V.BULLET_ON);
       code.ret();
 
-      // Firing into a solid block still fires: the shot appears in front for a
-      // frame and pops out on the wall, so B always answers.
+      // Firing into a solid block still fires: the shot appears on the block
+      // for a frame and then dies there, so B always answers.
       code.label('ShootIntoWall');
       code.call('SfxShoot');
       code.ld_a_c();
@@ -1100,7 +1100,7 @@
       sta(V.BULLET_Y);
       lda(V.FACING);
       sta(V.BULLET_DIR);
-      ldA(1);
+      code.xor_r(R.A);
       sta(V.BULLET_TICK);
       ldA(1);
       sta(V.BULLET_ON);
@@ -1122,6 +1122,13 @@
       sta(V.BULLET_TICK);
       code.and_n(1);
       code.ret('nz');
+      // Still on a solid block (fired right against a wall): stop on the block.
+      lda(V.BULLET_Y);
+      code.ld_r_r(R.B, R.A);
+      lda(V.BULLET_X);
+      code.ld_r_r(R.C, R.A);
+      code.call('IsWallAtBC');
+      code.jp('BulletStop', 'c');
       lda(V.BULLET_DIR);
       code.cp_n(2);
       code.jp('BulletStepLeft', 'z');

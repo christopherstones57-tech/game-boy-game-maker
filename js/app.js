@@ -2748,11 +2748,16 @@
   }
 
   // The shot crosses one tile every other frame and stops at a wall or an enemy.
+  // A shot fired right against a block pops out on it for a frame, then dies on it.
   function updateBullet() {
     var bullet = game.bullet;
     if (!bullet) return;
     bullet.tick++;
     if (bullet.tick % 2 !== 0) return;
+    if (isSolidTile(mapCodeAt(bullet.x, bullet.y))) {
+      game.bullet = null; // fired against a solid block: stops on the block
+      return;
+    }
     var nx = bullet.x + (bullet.dir === 2 ? -1 : 1);
     if (nx < 0 || nx >= GBM.Model.LEVEL_WIDTH || isSolidTile(mapCodeAt(nx, bullet.y))) {
       game.bullet = null;
