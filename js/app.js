@@ -562,6 +562,8 @@
     syncDifficultyButtons();
     syncSpeedButtons();
     syncJumpButtons();
+    syncShootButtons();
+    syncHeroSpriteButtons();
     syncLengthButtons();
     refreshModel();
     buildLevelEditor();

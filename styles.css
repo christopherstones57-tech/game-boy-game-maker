@@ -416,6 +416,7 @@ h1 span { color: var(--acid); }
   border: 1px solid var(--line);
   border-radius: 11px;
   background: #11150e;
+  touch-action: manipulation;
 }
 .seg-btn {
   flex: 1;
@@ -430,9 +431,18 @@ h1 span { color: var(--acid); }
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.01em;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 .seg-btn:hover { color: var(--ink); background: rgba(255, 255, 255, 0.035); }
-.seg-btn.active { background: var(--acid); color: var(--acid-ink); border-color: var(--acid); box-shadow: 0 3px 10px rgba(185, 239, 99, 0.12); }
+/* The selected option, set by a tap or by loading a saved project. */
+.seg-btn.active,
+.seg-btn[aria-pressed="true"] { background: var(--acid); color: var(--acid-ink); border-color: var(--acid); box-shadow: 0 3px 10px rgba(185, 239, 99, 0.12); }
+/* Finger down: the option lights up straight away, before the tap ends. */
+.seg-btn:active { background: rgba(185, 239, 99, 0.34); border-color: rgba(185, 239, 99, 0.6); color: var(--ink); }
+.seg-btn.active:active,
+.seg-btn[aria-pressed="true"]:active { background: var(--acid-deep); border-color: var(--acid-deep); color: var(--acid-ink); }
 
 .brush-block { margin-top: 15px; }
 .block-label-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
