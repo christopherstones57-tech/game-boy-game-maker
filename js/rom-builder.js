@@ -2912,10 +2912,17 @@
     lda(V.EV_HX);
     code.ld_r_r(R.C, R.A);
     code.call('GetMapTile');
+    code.cp_n(GBM.Model.BG_BLOCK_CODE_BASE); // scenery: the hero passes
+    code.jp('ElevHeroCheck', 'c');
+    code.cp_n(GBM.Model.BG_BLOCK_CODE_BASE + GBM.Model.BG_TILE_COUNT);
+    code.jp('ElevBlocked', 'nc');
+    code.jp('ElevCheckTarget');
+    code.label('ElevHeroCheck');
     code.call('IsSolidCode');
     code.jp('ElevBlocked', 'c');
 
-    // The cell the elevator moves into must be empty, or a background block.
+    // The cell the elevator moves into may hold anything the hero could pass
+    // through; only solid blocks, other elevators and spikes stop it.
     code.label('ElevCheckTarget');
     // An elevator must not move into the hero unless it is carrying them.
     lda(V.EV_STAND);
@@ -2940,11 +2947,15 @@
     code.call('GetMapTile');
     sta(V.EV_TARGET);
     code.and_r(R.A);
-    code.jp('ElevTargetClear', 'z');
+    code.jp('ElevTargetClear', 'z'); // empty cell
     code.cp_n(GBM.Model.BG_BLOCK_CODE_BASE);
-    code.jp('ElevBlocked', 'c');
+    code.jp('ElevTargetSolid', 'c');
     code.cp_n(GBM.Model.BG_BLOCK_CODE_BASE + GBM.Model.BG_TILE_COUNT);
+    code.jp('ElevTargetClear', 'c'); // background scenery
     code.jp('ElevBlocked', 'nc');
+    code.label('ElevTargetSolid');
+    code.call('IsSolidCode');
+    code.jp('ElevBlocked', 'c');
     code.label('ElevTargetClear');
 
     // Move: restore anything behind the old cell, then place the elevator in the new cell.

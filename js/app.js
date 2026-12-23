@@ -1473,7 +1473,19 @@
         else if (code === 5) drawLevelTile(ctx, 64, x, y);
         else if (code === 6) drawLevelTile(ctx, 65, x, y);
         else if (code >= 11 && code <= 15) drawLevelTile(ctx, code + 55, x, y);
-        else if (GBM.Model.isElevatorCode(code)) drawLevelTile(ctx, GBM.Model.ELEVATOR_TILE, x, y);
+        else if (GBM.Model.isElevatorCode(code)) {
+          drawLevelTile(ctx, GBM.Model.ELEVATOR_TILE, x, y);
+          // Badge each painted elevator with its direction and travel
+          // distance, so tiles painted with different settings are distinct.
+          var liftInfo = GBM.Model.decodeElevator(code);
+          var liftDir = GBM.Model.ELEVATOR_DIRS[liftInfo.dir] || GBM.Model.ELEVATOR_DIRS[0];
+          ctx.fillStyle = 'rgba(10, 13, 8, 0.82)';
+          ctx.fillRect(x + 1, y + 1, 14, 9);
+          ctx.fillStyle = '#e6e2cc';
+          ctx.font = 'bold 8px monospace';
+          ctx.textBaseline = 'top';
+          ctx.fillText(ELEVATOR_ARROW_CHARS[liftDir.key] + String(liftInfo.dist), x + 2, y + 1);
+        }
         else if (code === GBM.Model.SPIKE_CODE) drawLevelTile(ctx, GBM.Model.SPIKE_TILE, x, y);
         else if (GBM.Model.isBgBlockCode(code)) drawLevelTile(ctx, GBM.Model.LEVEL_BG_TILES[code], x, y);
         else if (code === 7) drawStartCell(ctx, x * 16, y * 16);
@@ -1928,6 +1940,7 @@
   var BELT_RIGHT_CODE = 13;
   var BELT_LEFT_CODE = 14;
   var COMPLETE_CODE = 15;
+  var ELEVATOR_ARROW_CHARS = { up: '↑', down: '↓', left: '←', right: '→' };
   var GAME_OVER_FRAMES = 300; // the GAME OVER screen stays up for 5 seconds
 
   function isSolidTile(code) {
@@ -1942,6 +1955,13 @@
       code === ICE_CODE || code === CRUMBLE_CODE ||
       code === BELT_RIGHT_CODE || code === BELT_LEFT_CODE ||
       GBM.Model.isElevatorCode(code);
+  }
+
+  // What stops a moving elevator: solid blocks, other elevator tiles and
+  // popping spikes. Platforms, notes, hazards and background scenery are
+  // things the hero could pass through, so the elevator passes too.
+  function isElevatorBlocker(code) {
+    return isSolidTile(code) || code === GBM.Model.SPIKE_CODE;
   }
 
   function mapCodeAt(x, y) {
@@ -2289,11 +2309,11 @@
           blocked = true;
         } else if (!(hx === lift.x && hy === lift.y)) {
           // Moving down lets the hero step into the cell the elevator leaves.
-          if (isSolidTile(mapCodeAt(hx, hy))) blocked = true;
+          if (isElevatorBlocker(mapCodeAt(hx, hy))) blocked = true;
         }
       }
       if (!blocked && !standing && nx === game.heroX && ny === game.heroY) blocked = true;
-      if (!blocked && targetCode !== 0 && !GBM.Model.isBgBlockCode(targetCode)) blocked = true;
+      if (!blocked && isElevatorBlocker(targetCode)) blocked = true;
       if (blocked) {
         if (stepOut && lift.offset > 0) lift.sign = 1;
         else if (!stepOut && lift.offset < lift.dist) lift.sign = 0;
